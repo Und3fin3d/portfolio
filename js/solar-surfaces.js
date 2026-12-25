@@ -167,6 +167,7 @@ class OrrerySurfaces {
     const chapterRadius = 0.3 * Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
     const bodies = names[0] === "system" ? Object.keys(this.detailRadii) : names.filter(name => name !== "system");
     for (const [i, name] of bodies.entries()) {
+      if (i && this.flaresRequested && !this.flaresDone) break;
       const radius = names[0] === "system" || i === 0 ? this.detailRadii[name] || 0 : chapterRadius;
       const detail = [name, ...this.layers[name] || []].find(map => this.want(map, radius));
       if (!detail) continue;
@@ -612,7 +613,7 @@ class OrrerySurfaces {
       this.flaresRequested = true;
       requestAnimationFrame(() => setTimeout(() => {
         if (this.photosphere) this.detailProgram = this.initialise(true);
-        this.loadFlares(...this.flareOptions);
+        this.loadFlares(...this.flareOptions).then(() => this.flaresDone = true);
       }, 0));
     }
     return true;
