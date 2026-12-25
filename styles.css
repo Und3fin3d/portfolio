@@ -1252,21 +1252,10 @@ main {
   font-size: 0.95rem;
 }
 
-/* ---------- reveal motion ---------- */
-
-.reveal { opacity: 1; transform: none; }
-
-.is-visible {
-  opacity: 1;
-  transform: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   #solar-canvas { transition: none; }
   .chapter--hero .reveal { animation: none; }
-  .reveal { opacity: 1; transform: none; }
-  .is-visible { transition: none; }
 }
 
 /* ---------- responsive ---------- */

@@ -1,7 +1,6 @@
 /* Shared demo layout; size-specific adjustments follow the base rules. */
 .phone-model-choice { display: none; }
 .device .phone-pathway { display: none; }
-.research-landing .research-index .reveal { opacity: 1; transform: none; }
 
 body.demo-mobile {
   display: flex;
