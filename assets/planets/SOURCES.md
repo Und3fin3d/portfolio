@@ -62,7 +62,7 @@ Orbital distance is `90 × log(1 + r / 0.12)`, where `r` is in AU. Mercury's mea
 
 Camera yaw and elevation are unrestricted. Drag and two-pointer gestures feed smoothly damped camera targets. A pinch can continue as a one-pointer drag without releasing the remaining pointer. Browsers that expose native trackpad rotation also support twist; Chromium reports trackpad pinch as zoom through Ctrl+wheel. Ordinary wheel input still scrolls the page.
 
-The chapter camera stands 68° from the Sun's direction, or 42° at Saturn, so that each planet shows a day side and a night side. At Saturn, the camera height keeps the sunlit face of the rings open by up to 18°. Jupiter, Saturn, Uranus and Neptune use their true flattening. The shader adds illustrative atmospheres, ocean glint and cloud shadows, and calculates the shadows between Saturn and its rings.
+The chapter camera stands 48° from the Sun's direction, or 42° at Saturn, so that each planet shows a day side and a night side. At Saturn, the camera height keeps the sunlit face of the rings open by up to 18°. Jupiter, Saturn, Uranus and Neptune use their true flattening. The shader adds illustrative atmospheres, ocean glint and cloud shadows, and calculates the shadows between Saturn and its rings.
 
 Body poses, prime meridians, spin rates, and lighting are illustrative. The Sun starts with an inclined display axis to show its observed active latitudes. Surface spin stops with Pause and with reduced motion. Camera rotation still exposes different longitude and latitude when the simulation is paused. The date and speed controls continue to drive the existing orbital simulation.
 

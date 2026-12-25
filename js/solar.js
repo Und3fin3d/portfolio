@@ -297,7 +297,7 @@
   /** @param {Vec3} F */
   const sunsideYaw = F => Math.atan2(F.x, F.y);
   /** @param {{ body: string, side: string }} c */
-  const sideTurn = c => (c.side === "l" ? -1 : 1) * (c.body === "saturn" ? 42 : 68) * D2R;
+  const sideTurn = c => (c.side === "l" ? -1 : 1) * (c.body === "saturn" ? 42 : 48) * D2R;
   /** @param {{ body: string, side: string }} c  @param {Vec3} F */
   const litYaw = (c, F) => sunsideYaw(F) + sideTurn(c);
   /** @param {Vec3} F  @param {number} yaw */
