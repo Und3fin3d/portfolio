@@ -45,8 +45,8 @@
   const PST_BISHOP = [-10, -5, 0, -5, -10, -5, 10, 5, 10, -5, 0, 5, 15, 5, 0, -5, 10, 5, 10, -5, -10, -5, 0, -5, -10];
   const PST_QUEEN = [-5, 0, 0, 0, -5, 0, 5, 5, 5, 0, 0, 5, 10, 5, 0, 0, 5, 5, 5, 0, -5, 0, 0, 0, -5];
   const PST_RIGHT = [-5, 0, 5, 0, -5, 0, 10, 10, 10, 0, 5, 10, 15, 10, 5, 0, 10, 10, 10, 0, -5, 0, 5, 0, -5];
-  const PST = [
-    [PST_PAWN[0], PST_PAWN[1]],
+  const PST_BY_TYPE = [
+    PST_PAWN,
     [PST_KNIGHT, PST_KNIGHT],
     [PST_BISHOP, PST_BISHOP],
     [PST_QUEEN, PST_QUEEN],   // (rook slot unused in this variant; queen tables reused)
@@ -54,8 +54,6 @@
     [null, null],             // king handled separately (skipped, as in evaluate_fast)
     [PST_RIGHT, PST_RIGHT],
   ];
-  // index PST by our type ints: P,N,B,R,Q,K,RIGHT
-  const PST_BY_TYPE = [PST[0], PST[1], PST[2], [PST_QUEEN, PST_QUEEN], PST[3], PST[5], PST[6]];
 
   /** @param {number} x */
   const bitlen = x => 32 - Math.clz32(x);
@@ -606,15 +604,12 @@
     line: /** @type {HTMLElement} */ (document.getElementById("ce-line")),
   };
 
-
   const GLYPHS = [
     ["♟", "♙"], ["♞", "♘"], ["♝", "♗"], ["♜", "♖"], ["♛", "♕"], ["♚", "♔"], ["♜", "♖"],
   ];
   const NAMES = ["pawn", "knight", "bishop", "rook", "queen", "king", "right"];
   /** @param {number} sq */
   const coord = sq => "abcde"[sq % 5] + (5 - ((sq / 5) | 0));
-  /** @param {Move} m  @param {boolean} wasCapture */
-  const moveStr = (m, wasCapture) => coord(m.f) + (wasCapture ? "×" : "–") + coord(m.t);
 
   /** @type {HTMLButtonElement[]} */
   const squares = [];
@@ -658,9 +653,8 @@
       btn.classList.toggle("sq-selected", sq === selected);
       btn.classList.toggle("sq-last", !!lastMove && (sq === lastMove.f || sq === lastMove.t));
       const tgt = targets.find(m => m.t === sq);
-      const occupied = (occ[0] | occ[1]) & (1 << sq);
-      btn.classList.toggle("sq-move", !!tgt && !occupied);
-      btn.classList.toggle("sq-capture", !!tgt && !!occupied);
+      btn.classList.toggle("sq-move", !!tgt && type < 0);
+      btn.classList.toggle("sq-capture", !!tgt && type >= 0);
     }
   };
 
@@ -685,7 +679,6 @@
     setTimeout(() => {
       const res = search(BLACK, 500);
       if (res.move) {
-        const wasCapture = !!(occ[WHITE] & (1 << res.move.t)) || (res.move.type === P && (1 << res.move.t) === ep);
         const u = make(res.move, BLACK);
         history.push({ m: res.move, u, color: BLACK });
         lastMove = res.move;
@@ -697,8 +690,7 @@
         readout.eval.textContent = Math.abs(res.score) > MATE - 100
           ? `mate in ${Math.ceil((MATE - Math.abs(res.score)) / 2)}`
           : `${whiteEval >= 0 ? "+" : ""}${whiteEval.toFixed(2)}`;
-        readout.line.textContent = res.pv.slice(0, 4).map(m => moveStr(m, false)).join(" ") || moveStr(res.move, wasCapture);
-        render();
+        readout.line.textContent = res.pv.slice(0, 4).map(m => coord(m.f) + "–" + coord(m.t)).join(" ");
         if (!endCheck(WHITE)) setStatus(inCheck(WHITE) ? "Check. Your move." : "Your move.");
       }
       thinking = false;
