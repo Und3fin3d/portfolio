@@ -77,7 +77,7 @@
     cctx.drawImage(ringMap, 0, 0);
     ringPixels = cctx.getImageData(0, Math.floor(c.height / 2), c.width, 1).data;
   });
-  ringMap.src = "assets/planets/textures/saturn-ring.png";
+  if (!surfaces.gl) ringMap.src = "assets/planets/textures/saturn-ring.png?v=20261225-measured";
   /** @param {string} name  @param {number} x  @param {number} y  @param {number} R  @param {number[]} [light] */
   /** @param {string} name  @param {number} days */
   surfaces.orbitPosition = (name, days) => IDX[name] === undefined ? null : positionAt(EL[IDX[name]], days / 36525);
@@ -102,7 +102,7 @@
       const si = Math.min(samples - 1, Math.round(t * (samples - 1))) * 4;
       const a = ringPixels[si + 3] / 255;
       if (a < 0.025) continue;
-      const rr = R * (1.2 + t * 1.05);
+      const rr = R * (1.2363 + t * 1.0931);
       ctx.strokeStyle = `rgba(${ringPixels[si]}, ${ringPixels[si + 1]}, ${ringPixels[si + 2]}, ${a * 0.82})`;
       ctx.lineWidth = R * 0.018;
       ctx.beginPath();
@@ -118,7 +118,7 @@
 
   /** @param {number} x  @param {number} y  @param {number} R  @param {number[]} light */
   const drawSaturn = (x, y, R, light) => {
-    if (surfaces.pedro) return drawSphere("saturn", x, y, R);
+    if (surfaces.pedro || surfaces.gl) return drawSphere("saturn", x, y, R, light);
     if (!surfaces.maps.saturn || !ringPixels) return false;
     drawSaturnRings(x, y, R, false);
     drawSphere("saturn", x, y, R, light);
@@ -194,7 +194,7 @@
     if (body === "system") return mapR(31.6) * Math.hypot(1, FL / (0.40 * Math.min(cw, ch)));
     const frac = narrow ? (IDX[body] === undefined ? 0.20 : 0.27) : framing[body]?.frac ?? 0.30;
     const px = body === "sun" ? SUNPX : EL[IDX[body]].px;
-    return px * BODY_SCALE * FL / (frac * Math.min(cw, ch));
+    return px * BODY_SCALE * FL / (frac * Math.min(cw, ch)) * (body === "saturn" ? 1.75 : 1);
   };
   /** @type {Record<string, number>} */
   const SEMI = { sun: 0, mercury: 0.39, venus: 0.72, earth: 1.0, mars: 1.52,
@@ -296,6 +296,17 @@
 
   /** @param {Vec3} F */
   const sunsideYaw = F => Math.atan2(F.x, F.y);
+  /** @param {{ body: string, side: string }} c */
+  const sideTurn = c => (c.side === "l" ? -1 : 1) * (c.body === "saturn" ? 42 : 68) * D2R;
+  /** @param {{ body: string, side: string }} c  @param {Vec3} F */
+  const litYaw = (c, F) => sunsideYaw(F) + sideTurn(c);
+  /** @param {Vec3} F  @param {number} yaw */
+  const ringElev = (F, yaw) => {
+    const tilt = surfaces.tilts.saturn * D2R, across = -Math.cos(yaw) * Math.sin(tilt);
+    const sunHeight = -(F.y * Math.sin(tilt) + F.z * Math.cos(tilt)) / Math.hypot(F.x, F.y, F.z);
+    const opening = Math.sin(18 * D2R) * Math.max(-1, Math.min(1, sunHeight * 12));
+    return Math.asin(opening / Math.hypot(across, Math.cos(tilt))) - Math.atan2(across, Math.cos(tilt));
+  };
   const yawHold = chapters.map(() => YAW), wide = chapters.map(() => 0), orbitFast = chapters.map(() => false);
   /** @param {number} a  @param {number} b  @param {number} t */
   const turnTowards = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -304,7 +315,7 @@
     const i = IDX[c.body];
     if (i === undefined) return;
     const fast = Math.abs(speed) >= 30 && TAU / periodDays[i] * Math.abs(speed) > 0.1;
-    if (fast && !orbitFast[k]) yawHold[k] = turnTowards(sunsideYaw(bodyPos(c.body, T)), yawHold[k], wide[k]);
+    if (fast && !orbitFast[k]) yawHold[k] = turnTowards(litYaw(c, bodyPos(c.body, T)), yawHold[k], wide[k]);
     orbitFast[k] = fast;
     wide[k] = reduced ? +fast : wide[k] + (+fast - wide[k]) * (1 - Math.exp(-dt * 2));
   });
@@ -315,14 +326,15 @@
     const a = anchorOf(c);
     const F = bodyPos(c.body, T);
     if (IDX[c.body] === undefined) return { F, zl: Math.log(distOf(c.body)), ax: a.x, ay: a.y, yaw: YAW, elev: ELEV };
+    const yaw = litYaw(c, F), low = c.body === "saturn" ? ringElev(F, yaw) : PLANET_ELEV;
     const w = wide[k], pan = w * w, pull = 1 - (1 - w) ** 3;
     const zlWide = Math.log(mapR(SEMI[c.body] * 1.15) * FL / (0.3 * Math.min(cw, ch)));
     return {
       F: { x: F.x * (1 - pan), y: F.y * (1 - pan), z: F.z * (1 - pan) },
       zl: Math.log(distOf(c.body)) * (1 - pull) + zlWide * pull,
       ax: a.x, ay: a.y,
-      yaw: orbitFast[k] ? yawHold[k] : turnTowards(sunsideYaw(F), yawHold[k], w),
-      elev: PLANET_ELEV + (ELEV - PLANET_ELEV) * w,
+      yaw: orbitFast[k] ? yawHold[k] : turnTowards(yaw, yawHold[k], w),
+      elev: low + (ELEV - low) * w,
     };
   };
 
@@ -356,7 +368,7 @@
     return Math.hypot(Math.max(0, -sx, sx - cw), Math.max(0, -sy, sy - ch)) < R ? R / Math.min(cw, ch) : 0;
   };
 
-  const flight = (A, B, k, f) => {
+  const flight = (A, B, k, f, turn) => {
     const fF = smooth(Math.max(0, Math.min(1, (f - 0.35) / 0.37)));  /* focus pan */
     const g = smooth(f);                                             /* dolly, zero-slope ends */
     const out = {
@@ -364,7 +376,7 @@
       zl: A.zl + (B.zl - A.zl) * g,
       ax: A.ax + (B.ax - A.ax) * fF,
       ay: A.ay + (B.ay - A.ay) * fF,
-      yaw: A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * fF,
+      yaw: A.yaw + turn * fF,
       elev: A.elev + (B.elev - A.elev) * g,
     };
     /* dolly out to see both orbits mid-flight, then close in */
@@ -381,29 +393,45 @@
     return out;
   };
 
-  /** @param {number} c  @param {number} T */
-  const camFrom = (c, T) => {
+  const heading = { leg: -1, turn: 0, over: { peak: 0, value: 0 }, rise: { peak: 0, value: 0 } };
+  /** @param {number} c  @param {number} T  @param {number} [dt] */
+  const camFrom = (c, T, dt = 1) => {
     const k = Math.floor(c);
     const f = c - k;
     const A = camTargetOf(k, T);
     if (f < 1e-4 || k >= N - 1) return A;
     const B = camTargetOf(k + 1, T);
-    const out = flight(A, B, k, f);
+    const held = heading.leg === k;
+    const shortest = turnTowards(0, B.yaw - A.yaw, 1), near = shortest + TAU * Math.round((heading.turn - shortest) / TAU);
+    const turn = held && Math.abs(near) < 1.5 * Math.PI ? near : shortest;
+    const out = flight(A, B, k, f, turn);
     const fromSun = chapters[k].body === "sun";
-    const over = Math.max(...Array.from({ length: 49 }, (_, i) => sunCrowding(flight(A, B, k, i / 48)) * (fromSun ? smooth(unit(i / 48 / 0.4)) : 1)));
-    if (!over) return out;
-    const top = Math.max(Math.log(sunSafeDist()), flight(A, B, k, 0.5).zl);
+    const crowding = Math.max(...Array.from({ length: 49 }, (_, i) => sunCrowding(flight(A, B, k, i / 48, turn)) * (fromSun ? smooth(unit(i / 48 / 0.4)) : 1)));
+    const ease = (held, last, target) => {
+      const peak = held ? Math.max(last.peak, target) : target;
+      return { peak, value: held ? last.value + (peak - last.value) * (1 - Math.exp(-dt * 5)) : target };
+    };
+    Object.assign(heading, { leg: (f > 0.001 && f < 0.999) ? k : -1, turn, over: ease(held, heading.over, crowding) });
+    const over = heading.over.value;
+    if (!over) {
+      heading.rise = { peak: 0, value: 0 };
+      return out;
+    }
+    const top = Math.max(Math.log(sunSafeDist()), flight(A, B, k, 0.5, turn).zl);
+    const sunward = fromSun ? 0 : -sideTurn(chapters[k]) * (1 - wide[k]);
     const lifted = (rise, f) => {
-      const v = flight(A, B, k, f);
+      const v = flight(A, B, k, f, turn);
       const zl = A.zl + (top - A.zl) * smooth(unit((f - 0.1) / 0.4)) + (B.zl - top) * smooth(unit((f - 0.5) / 0.35));
       const elev = v.elev + (88 * D2R - v.elev) * rise * smooth(unit(f / 0.2)) * (1 - smooth(unit((f - 0.55) / 0.4)));
-      return { ...v, zl: v.zl + (zl - v.zl) * over, elev: v.elev + (elev - v.elev) * over };
+      const yaw = v.yaw + sunward * over * smooth(unit(f / 0.3)) * (1 - smooth(unit((f - 0.35) / 0.37)));
+      return { ...v, yaw, zl: v.zl + (zl - v.zl) * over, elev: v.elev + (elev - v.elev) * over };
     };
     const worst = rise => Math.max(...Array.from({ length: 49 }, (_, i) => sunSize(lifted(rise, i / 48))));
     const limit = Math.max(0.32, worst(1));
     let [lo, hi] = [0, worst(0) <= limit ? 0 : 1];
     for (let i = 0; i < 10 && hi > 0; i++) worst((lo + hi) / 2) <= limit ? hi = (lo + hi) / 2 : lo = (lo + hi) / 2;
-    return lifted(hi, f);
+    heading.rise = ease(held, heading.rise, hi);
+    return lifted(heading.rise.value, f);
   };
 
   /* project a 3D AU point through warp → dolly camera → perspective divide */
@@ -883,7 +911,7 @@
     if (reduced || Math.abs(cRaw - cSm) > 1.2) cSm = cRaw;
     else cSm += (cRaw - cSm) * (1 - Math.exp(-dt * 3.2));
     updateOrbitViews(T, dt);
-    cam = camFrom(cSm, T);
+    cam = camFrom(cSm, T, dt);
     const activeChapter = Math.round(cSm);
     if (activeChapter !== zoomChapter) {
       zoomChapter = activeChapter;
