@@ -36,8 +36,7 @@ def main():
     import data_source as ds
     from _11_targets.v2 import version2_steps as steps
 
-    raw = args.output.read_text()
-    document = json.loads(raw.split("=", 1)[1].strip().removesuffix(";"))
+    document = json.loads(args.output.read_text().split("=", 1)[1].strip().removesuffix(";"))
     if args.scores_only:
         document["benchmark"] = export_scores(ds, args.model_root)
         write_export(document, args.output)
@@ -51,7 +50,7 @@ def main():
 
     def export_run(protocol, label, role, timing_source, timing_evidence):
         reference = run("tm", protocol)
-        data = {
+        return {
             "label": label, "role": role,
             "response_type": "EPSC", "response_unit": "nS",
             "timing_source": timing_source, "timing_evidence": timing_evidence,
@@ -65,7 +64,6 @@ def main():
             "tm": np.round(reference.output_nS, 5).tolist(),
             **{key: np.round(run(key, protocol).output_nS, 5).tolist() for key in MODEL_RUNS if key != "tm"},
         }
-        return data
 
     # Fail before writing if the installed research source has drifted from the
     # exported models. All existing traces and scores remain unchanged.
