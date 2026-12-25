@@ -1150,7 +1150,7 @@ main {
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  #solar-canvas { transition: none; }
+  #solar-canvas, .contact-mail { transition: none; }
   .chapter--hero .reveal { animation: none; }
 }
 

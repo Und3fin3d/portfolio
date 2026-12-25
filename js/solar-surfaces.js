@@ -179,7 +179,7 @@ class OrrerySurfaces {
   async loadFlares(materials, sun) {
     if (!this.matteoSun || sun === "custom" || materials === "pedro" || new URLSearchParams(location.search).get("flares") === "off") return;
     try {
-      const { SolarFlares } = await import("./solar-flares.js?v=20261016-merged");
+      const { SolarFlares } = await import("./solar-flares.js?v=20261225-tidy");
       this.flares = await SolarFlares.create(this.regions, this.sunColour, this.sunPreserveColour, new CanvasFit());
     } catch (error) {
       console.error("Solar flares could not load. Keeping the Sun surface.", error);
