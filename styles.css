@@ -123,7 +123,6 @@ section[id], figure[id], footer[id] { scroll-margin-top: 4.5rem; }
 .site-head__nav a { text-decoration: none; color: var(--muted); }
 .site-head__nav a:hover { color: var(--signal); }
 .site-head__nav a[aria-current="location"] { color: var(--signal); }
-.site-head__nav-detail { display: none; }
 .site-head__nav-external { display: inline-flex; align-items: center; gap: 0.35rem; }
 
 .icon-sprite {
@@ -269,8 +268,6 @@ main {
 
 .chapter__lead { max-width: 62ch; }
 
-.chapter .demo { margin: 0; padding-top: 1.6rem; border-top: 0; }
-
 .chapter__kicker {
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -309,12 +306,6 @@ main {
   max-width: 44ch;
   margin-top: 1rem;
   color: color-mix(in oklab, var(--sunlit) 88%, var(--muted));
-  text-shadow: 0 1px 14px var(--paper);
-}
-
-.chapter__sub {
-  margin-top: 1.4rem;
-  max-width: 46ch;
   text-shadow: 0 1px 14px var(--paper);
 }
 
@@ -454,8 +445,6 @@ main {
   margin-bottom: 0.35rem;
 }
 
-.colophon sup { font-size: 0.8em; }
-
 .colophon a { text-underline-offset: 3px; }
 .colophon a:hover { color: var(--signal); }
 
@@ -465,7 +454,6 @@ main {
 .chapter .demo__stage--chess { grid-template-columns: minmax(230px, 300px) minmax(200px, 1fr); }
 .chapter .demo__stage--maze { grid-template-columns: 1fr; }
 .chapter .ledger__row { grid-template-columns: 110px minmax(0, 1fr); padding: 1.2rem 0; }
-.chapter .spec__row { grid-template-columns: 110px 1fr; }
 
 /* ---------- HUD ---------- */
 
@@ -600,18 +588,7 @@ main {
 
 .demo {
   position: relative;
-  margin: 0 0 clamp(4rem, 9vh, 6.5rem);
-  padding-top: 2.2rem;
-  border-top: 1px solid var(--hairline);
-}
-
-.demo__header { max-width: 62ch; }
-
-.demo__header h3 {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
-  margin-bottom: 0.7rem;
+  padding-top: 1.6rem;
 }
 
 .demo__stage {
@@ -638,27 +615,7 @@ main {
 
 .fig-label { font-style: normal; font-weight: 700; color: var(--signal); }
 
-.annotation {
-  position: absolute;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--signal);
-  transform: rotate(-2deg);
-  max-width: 15ch;
-  line-height: 1.4;
-}
-
-.annotation svg { display: block; width: 56px; }
-
-.annotation svg path, .margin-arrow path {
-  stroke: var(--signal);
-  stroke-width: 2.4;
-  fill: none;
-}
-
 /* ---------- Fig 1: neural net ---------- */
-
-.demo__stage--nn { grid-template-columns: auto auto minmax(220px, 1fr); }
 
 #nn-canvas {
   display: block;
@@ -737,8 +694,6 @@ main {
 
 /* ---------- Fig 2: chess ---------- */
 
-.demo__stage--chess { grid-template-columns: minmax(280px, 400px) minmax(240px, 320px); }
-
 .chess-board {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -809,8 +764,6 @@ main {
 .chess-tools, .maze-tools { display: flex; gap: 0.6rem; margin-top: 1.2rem; }
 
 /* ---------- Fig 3: maze ---------- */
-
-.demo__stage--maze { grid-template-columns: minmax(0, 1fr) minmax(220px, 260px); }
 
 #maze-canvas {
   display: block;
@@ -918,27 +871,6 @@ main {
 }
 
 .ctf p + p { margin-top: 0.9rem; }
-
-/* ---------- skills spec ---------- */
-
-.spec { max-width: 760px; }
-
-.spec__row {
-  display: grid;
-  grid-template-columns: 130px 1fr;
-  column-gap: clamp(1.5rem, 4vw, 3rem);
-  padding: 0.9rem 0;
-  border-top: 1px solid var(--hairline);
-}
-
-.spec__row dt {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  padding-top: 0.25em;
-}
 
 /* ---------- footer: dawn ---------- */
 
@@ -1341,7 +1273,6 @@ main {
   .chapter .ledger__row,
   .ledger__row { grid-template-columns: 1fr; row-gap: 0.5rem; }
   .ledger__when { line-height: 1.4; }
-  .spec__row { grid-template-columns: 1fr; row-gap: 0.3rem; }
   .post { width: calc(100% - 1.25rem); padding: 1.4rem; }
   .post > h1 { overflow-wrap: anywhere; }
   .research-index { width: calc(100% - 1.25rem); padding: 1.4rem; }
