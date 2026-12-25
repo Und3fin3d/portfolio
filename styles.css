@@ -461,7 +461,6 @@ main {
 
 /* demos inside panels */
 
-.chapter .nn-net { display: none; }
 .chapter .demo__stage--nn { grid-template-columns: auto minmax(200px, 1fr); }
 .chapter .demo__stage--chess { grid-template-columns: minmax(230px, 300px) minmax(200px, 1fr); }
 .chapter .demo__stage--maze { grid-template-columns: 1fr; }
@@ -688,41 +687,6 @@ main {
   font-size: 0.78rem;
   line-height: 1.5;
   color: var(--muted);
-}
-
-.nn-net {
-  display: flex;
-  gap: 2.1rem;
-  padding-top: 0.4rem;
-}
-
-.nn-net__layer {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-  position: relative;
-  padding-bottom: 1.6rem;
-}
-
-.nn-net__layer::after {
-  content: attr(data-label);
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.nn-net__dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 1px solid var(--signal);
-  background: var(--signal);
-  transition: opacity 0.12s linear;
 }
 
 .nn-out__guess {

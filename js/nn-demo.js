@@ -37,15 +37,6 @@
       pct: /** @type {HTMLElement} */ (li.querySelector(".pct")) });
   }
 
-  const layer1 = /** @type {HTMLElement} */ (document.getElementById("nn-layer1"));
-  const layer2 = /** @type {HTMLElement} */ (document.getElementById("nn-layer2"));
-  layer1.style.gridTemplateColumns = "repeat(2, auto)";
-  layer2.style.gridTemplateColumns = "repeat(2, auto)";
-  /** @type {HTMLElement[]} */ const dots1 = [];
-  /** @type {HTMLElement[]} */ const dots2 = [];
-  for (let i = 0; i < 20; i++) { const s = document.createElement("span"); s.className = "nn-net__dot"; s.style.opacity = "0.08"; layer1.appendChild(s); dots1.push(s); }
-  for (let i = 0; i < 10; i++) { const s = document.createElement("span"); s.className = "nn-net__dot"; s.style.opacity = "0.08"; layer2.appendChild(s); dots2.push(s); }
-
   /* ---- weights ---- */
   /** @typedef {{ shape: number[], data: Float32Array }} Layer */
   /** @type {Record<string, Layer> | null} */
@@ -94,7 +85,7 @@
     let sum = 0;
     for (let i = 0; i < 10; i++) { a3[i] = Math.exp(a3[i] - m); sum += a3[i]; }
     for (let i = 0; i < 10; i++) a3[i] /= sum;
-    return { a1, a2, probs: a3 };
+    return a3;
   };
 
   /* ---- MNIST-style preprocessing: crop, fit to 20px, centre by mass ---- */
@@ -145,18 +136,11 @@
     return x;
   };
 
-  /** @param {HTMLElement[]} dots  @param {Float32Array} acts */
-  const setDots = (dots, acts) => {
-    let max = 0;
-    for (const v of acts) max = Math.max(max, v);
-    dots.forEach((d, i) => { d.style.opacity = String(max > 0 ? 0.08 + 0.92 * (acts[i] / max) : 0.08); });
-  };
-
   const predict = () => {
     if (!net) return;
     const x = preprocess();
     if (!x) return;
-    const { a1, a2, probs } = forward(x);
+    const probs = forward(x);
     let best = 0;
     for (let i = 1; i < 10; i++) if (probs[i] > probs[best]) best = i;
     guessEl.textContent = String(best);
@@ -166,8 +150,6 @@
       b.pct.textContent = `${(probs[i] * 100).toFixed(1)}%`;
       b.li.classList.toggle("is-top", i === best);
     });
-    setDots(dots1, a1);
-    setDots(dots2, a2);
     hint.textContent = "the network is live: keep drawing";
   };
 
@@ -175,14 +157,11 @@
     guessEl.textContent = "·";
     confEl.textContent = "";
     bars.forEach(b => { b.fill.style.transform = "scaleX(0)"; b.pct.textContent = "–"; b.li.classList.remove("is-top"); });
-    [...dots1, ...dots2].forEach(d => (d.style.opacity = "0.08"));
   };
 
   const drawStarterDigit = async () => {
     const response = await fetch("firstdraw.json");
-    if (!response.ok) {
-      throw new Error(`Failed to load firstdraw.json: ${response.status}`);
-    }
+    if (!response.ok) throw new Error(String(response.status));
 
     const [first, ...points] = await response.json();
     if (!first) return;
@@ -190,7 +169,6 @@
     ctx.clearRect(0, 0, SIZE, SIZE);
     clearPrediction();
     hasStarterDigit = true;
-    ctx.save();
     ctx.beginPath();
     ctx.moveTo(first.x, first.y);
 
@@ -199,7 +177,6 @@
     }
 
     ctx.stroke();
-    ctx.restore();
 
     predict();
     hint.textContent = "sample digit: draw to replace it";
@@ -231,12 +208,7 @@
   canvas.addEventListener("pointerdown", e => {
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
-    if (hasStarterDigit) {
-      ctx.clearRect(0, 0, SIZE, SIZE);
-      hasStarterDigit = false;
-      clearPrediction();
-      hint.textContent = "draw a digit";
-    }
+    if (hasStarterDigit) reset();
     document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Neural network used" }));
     drawing = true;
     last = pos(e);
