@@ -189,7 +189,7 @@ export class SolarFlares {
   }
 
   regionGeometry([longitude, latitude, height, width, lean], region) {
-    const normal = new THREE.Vector3(Math.cos(longitude) * Math.cos(latitude), Math.sin(longitude) * Math.cos(latitude), Math.sin(latitude));
+    const normal = this.anchors[region];
     const east = new THREE.Vector3(-Math.sin(longitude), Math.cos(longitude), 0);
     const north = new THREE.Vector3().crossVectors(normal, east);
     const tangent = east.clone().multiplyScalar(Math.cos(lean)).addScaledVector(north, Math.sin(lean));
@@ -211,7 +211,6 @@ export class SolarFlares {
       });
       const radius = haze ? height * 0.14 : 0.003 + (0.5 + 0.5 * Math.sin(i * 1.71)) * 0.004;
       const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 64, radius, 7, false);
-      const position = geometry.attributes.position;
       return this.strand(geometry, { density: haze ? 0.25 : 0.12 + 0.4 * (0.5 + 0.5 * Math.sin(i * 7.31 + region * 3.7)) ** 2, height, region, arcade: 0, anchor: normal });
     });
   }
