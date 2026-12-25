@@ -243,12 +243,12 @@
     requestAnimationFrame(stepVisit);
   };
 
-  const newMaze = (thenSolve = true) => {
+  const newMaze = () => {
     const my = ++token;
     size();
     const carveOrder = generate();
     setStats(null, null, null);
-    if (reduced) { drawBase(); if (thenSolve) runSolve(); return; }
+    if (reduced) { drawBase(); runSolve(); return; }
     ctx.fillStyle = COL.wall;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     let i = 0;
@@ -259,23 +259,25 @@
       for (let k = 0; k < batch && i < carveOrder.length; k++, i++)
         ctx.fillRect((carveOrder[i] % W) * cell, ((carveOrder[i] / W) | 0) * cell, cell, cell);
       if (i < carveOrder.length) requestAnimationFrame(step);
-      else { drawMarks(); if (thenSolve) runSolve(); }
+      else { drawMarks(); runSolve(); }
     };
     requestAnimationFrame(step);
   };
 
   /* ---------- controls ---------- */
+  const used = () => document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" }));
+  const solveNow = () => { if (walls.length) { used(); runSolve(); } };
   const algoBtns = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".maze-algos [data-algo]"));
   algoBtns.forEach(btn => {
     btn.addEventListener("click", () => {
       algoBtns.forEach(b => b.classList.remove("is-active"));
       btn.classList.add("is-active");
       algo = btn.dataset.algo || "astar";
-      if (walls.length) { document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" })); runSolve(); }
+      solveNow();
     });
   });
-  /** @type {HTMLElement} */ (document.getElementById("maze-new")).addEventListener("click", () => { document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" })); newMaze(true); });
-  /** @type {HTMLElement} */ (document.getElementById("maze-solve")).addEventListener("click", () => { if (walls.length) { document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" })); runSolve(); } });
+  /** @type {HTMLElement} */ (document.getElementById("maze-new")).addEventListener("click", () => { used(); newMaze(); });
+  /** @type {HTMLElement} */ (document.getElementById("maze-solve")).addEventListener("click", solveNow);
 
   let resizeTimer = 0;
   window.addEventListener("resize", () => {
@@ -296,26 +298,22 @@
   /* start when scrolled into view; fall back to a timer if the
      observer never reports (some in-app webviews) */
   let started = false;
-  const begin = () => { if (!started) { started = true; newMaze(true); } };
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(e => e.isIntersecting)) { io.disconnect(); begin(); }
-    }, { threshold: 0.25 });
-    io.observe(canvas);
-    setTimeout(() => {
-      if (!started) {
-        io.disconnect();
-        const check = () => {
-          const r = canvas.getBoundingClientRect();
-          if (r.top < window.innerHeight && r.bottom > 0) { begin(); return true; }
-          return false;
-        };
-        if (!check()) window.addEventListener("scroll", function onScroll() {
-          if (check()) window.removeEventListener("scroll", onScroll);
-        }, { passive: true });
-      }
-    }, 2500);
-  } else {
-    begin();
-  }
+  const begin = () => { if (!started) { started = true; newMaze(); } };
+  const io = new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) { io.disconnect(); begin(); }
+  }, { threshold: 0.25 });
+  io.observe(canvas);
+  setTimeout(() => {
+    if (!started) {
+      io.disconnect();
+      const check = () => {
+        const r = canvas.getBoundingClientRect();
+        if (r.top < window.innerHeight && r.bottom > 0) { begin(); return true; }
+        return false;
+      };
+      if (!check()) window.addEventListener("scroll", function onScroll() {
+        if (check()) window.removeEventListener("scroll", onScroll);
+      }, { passive: true });
+    }
+  }, 2500);
 })();
