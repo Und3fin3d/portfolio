@@ -24,10 +24,9 @@ def image(values):
 
 
 def save_web(picture, textures, name, quality=90):
-    for width, suffix in [(4096, ''), (2048, '-2048'), (1024, '-preview')]:
+    for width, suffix in [(picture.width, ''), (2048, '-2048'), (1024, '-preview')]:
         if width < picture.width or not suffix:
-            copy = picture.resize((width, width // 2), Image.Resampling.LANCZOS) if width < picture.width else picture
-            copy.save(f'{textures}/web/{name}{suffix}.webp', quality=70 if width == 1024 else quality, method=6, use_sharp_yuv=True)
+            picture.resize((width, width // 2), Image.Resampling.LANCZOS).save(f'{textures}/web/{name}{suffix}.webp', quality=70 if width == 1024 else quality, method=6, use_sharp_yuv=True)
 
 
 def relief(height, radius, exaggeration):
