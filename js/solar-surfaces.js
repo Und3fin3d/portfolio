@@ -10,7 +10,8 @@ class CanvasFit {
     [frame.bw, frame.bh] = [Math.max(frame.bw, box.bw), Math.max(frame.bh, box.bh)];
     const bw = Math.max(...this.frames.map(f => f.bw)), bh = Math.max(...this.frames.map(f => f.bh));
     if (canvas.width >= box.bw && canvas.height >= box.bh && canvas.width * canvas.height <= 2 * bw * bh) return null;
-    return [bw, bh].map(n => Math.ceil(n * 1.25 / 128) * 128);
+    const size = [bw, bh].map(n => Math.ceil(n * 1.25 / 128) * 128);
+    return size[0] === canvas.width && size[1] === canvas.height ? null : size;
   }
 }
 
