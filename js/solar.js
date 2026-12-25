@@ -294,12 +294,10 @@
     return c;
   };
 
-  /** @param {Vec3} F */
-  const sunsideYaw = F => Math.atan2(F.x, F.y);
   /** @param {{ body: string, side: string }} c */
   const sideTurn = c => (c.side === "l" ? -1 : 1) * (c.body === "saturn" ? 42 : 48) * D2R;
   /** @param {{ body: string, side: string }} c  @param {Vec3} F */
-  const litYaw = (c, F) => sunsideYaw(F) + sideTurn(c);
+  const litYaw = (c, F) => Math.atan2(F.x, F.y) + sideTurn(c);
   /** @param {Vec3} F  @param {number} yaw */
   const ringElev = (F, yaw) => {
     const tilt = surfaces.tilts.saturn * D2R, across = -Math.cos(yaw) * Math.sin(tilt);
@@ -404,18 +402,18 @@
     const held = heading.leg === k;
     const shortest = turnTowards(0, B.yaw - A.yaw, 1), near = shortest + TAU * Math.round((heading.turn - shortest) / TAU);
     const turn = held && Math.abs(near) < 1.5 * Math.PI ? near : shortest;
-    const out = flight(A, B, k, f, turn);
     const fromSun = chapters[k].body === "sun";
-    const crowding = Math.max(...Array.from({ length: 49 }, (_, i) => sunCrowding(flight(A, B, k, i / 48, turn)) * (fromSun ? smooth(unit(i / 48 / 0.4)) : 1)));
-    const ease = (held, last, target) => {
+    const highest = at => Math.max(...Array.from({ length: 49 }, (_, i) => at(i / 48)));
+    const ease = (last, target) => {
       const peak = held ? Math.max(last.peak, target) : target;
       return { peak, value: held ? last.value + (peak - last.value) * (1 - Math.exp(-dt * 5)) : target };
     };
-    Object.assign(heading, { leg: (f > 0.001 && f < 0.999) ? k : -1, turn, over: ease(held, heading.over, crowding) });
+    const crowding = highest(f => sunCrowding(flight(A, B, k, f, turn)) * (fromSun ? smooth(unit(f / 0.4)) : 1));
+    Object.assign(heading, { leg: (f > 0.001 && f < 0.999) ? k : -1, turn, over: ease(heading.over, crowding) });
     const over = heading.over.value;
     if (!over) {
       heading.rise = { peak: 0, value: 0 };
-      return out;
+      return flight(A, B, k, f, turn);
     }
     const top = Math.max(Math.log(sunSafeDist()), flight(A, B, k, 0.5, turn).zl);
     const sunward = fromSun ? 0 : -sideTurn(chapters[k]) * (1 - wide[k]);
@@ -426,11 +424,11 @@
       const yaw = v.yaw + sunward * over * smooth(unit(f / 0.3)) * (1 - smooth(unit((f - 0.35) / 0.37)));
       return { ...v, yaw, zl: v.zl + (zl - v.zl) * over, elev: v.elev + (elev - v.elev) * over };
     };
-    const worst = rise => Math.max(...Array.from({ length: 49 }, (_, i) => sunSize(lifted(rise, i / 48))));
+    const worst = rise => highest(f => sunSize(lifted(rise, f)));
     const limit = Math.max(0.32, worst(1));
     let [lo, hi] = [0, worst(0) <= limit ? 0 : 1];
     for (let i = 0; i < 10 && hi > 0; i++) worst((lo + hi) / 2) <= limit ? hi = (lo + hi) / 2 : lo = (lo + hi) / 2;
-    heading.rise = ease(held, heading.rise, hi);
+    heading.rise = ease(heading.rise, hi);
     return lifted(heading.rise.value, f);
   };
 
