@@ -403,33 +403,34 @@
     const shortest = turnTowards(0, B.yaw - A.yaw, 1), near = shortest + TAU * Math.round((heading.turn - shortest) / TAU);
     const turn = held && Math.abs(near) < 1.5 * Math.PI ? near : shortest;
     const fromSun = chapters[k].body === "sun";
-    const highest = at => Math.max(...Array.from({ length: 49 }, (_, i) => at(i / 48)));
+    const out = flight(A, B, k, f, turn);
+    const path = Array.from({ length: 49 }, (_, i) => flight(A, B, k, i / 48, turn));
+    const highest = score => Math.max(...path.map((v, i) => score(v, i / 48)));
     const ease = (last, target) => {
       const peak = held ? Math.max(last.peak, target) : target;
       return { peak, value: held ? last.value + (peak - last.value) * (1 - Math.exp(-dt * 5)) : target };
     };
-    const crowding = highest(f => sunCrowding(flight(A, B, k, f, turn)) * (fromSun ? smooth(unit(f / 0.4)) : 1));
+    const crowding = highest((v, f) => sunCrowding(v) * (fromSun ? smooth(unit(f / 0.4)) : 1));
     Object.assign(heading, { leg: (f > 0.001 && f < 0.999) ? k : -1, turn, over: ease(heading.over, crowding) });
     const over = heading.over.value;
     if (!over) {
       heading.rise = { peak: 0, value: 0 };
-      return flight(A, B, k, f, turn);
+      return out;
     }
     const top = Math.max(Math.log(sunSafeDist()), flight(A, B, k, 0.5, turn).zl);
     const sunward = fromSun ? 0 : -sideTurn(chapters[k]) * (1 - wide[k]);
-    const lifted = (rise, f) => {
-      const v = flight(A, B, k, f, turn);
+    const lifted = (rise, f, v) => {
       const zl = A.zl + (top - A.zl) * smooth(unit((f - 0.1) / 0.4)) + (B.zl - top) * smooth(unit((f - 0.5) / 0.35));
       const elev = v.elev + (88 * D2R - v.elev) * rise * smooth(unit(f / 0.2)) * (1 - smooth(unit((f - 0.55) / 0.4)));
       const yaw = v.yaw + sunward * over * smooth(unit(f / 0.3)) * (1 - smooth(unit((f - 0.35) / 0.37)));
       return { ...v, yaw, zl: v.zl + (zl - v.zl) * over, elev: v.elev + (elev - v.elev) * over };
     };
-    const worst = rise => highest(f => sunSize(lifted(rise, f)));
+    const worst = rise => highest((v, f) => sunSize(lifted(rise, f, v)));
     const limit = Math.max(0.32, worst(1));
     let [lo, hi] = [0, worst(0) <= limit ? 0 : 1];
     for (let i = 0; i < 10 && hi > 0; i++) worst((lo + hi) / 2) <= limit ? hi = (lo + hi) / 2 : lo = (lo + hi) / 2;
     heading.rise = ease(heading.rise, hi);
-    return lifted(heading.rise.value, f);
+    return lifted(heading.rise.value, f, out);
   };
 
   /* project a 3D AU point through warp → dolly camera → perspective divide */
