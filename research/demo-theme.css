@@ -135,14 +135,13 @@ body.demo-mobile { background: var(--demo-background); color: var(--demo-ink); }
 .demo-mobile .phone-speed { background: var(--demo-background); }
 .demo-mobile input[type="range"] { accent-color: var(--demo-accent); }
 .demo-mobile .status { border: 0; padding: 0; color: var(--demo-muted); }
-.demo-mobile .phone-graph-note, .demo-mobile .phone-settings-note,
-.demo-mobile .phone-evidence, .demo-mobile .phone-hint, .demo-mobile .readouts,
+.demo-mobile .phone-graph-note, .demo-mobile .readouts,
 .demo-mobile .phone-panel--guide .step p, .demo-mobile .svg-small { color: var(--demo-muted); fill: var(--demo-muted); }
 .demo-mobile .readouts b { color: var(--demo-ink); }
 .demo-mobile .phone-panel--guide .step { background: transparent; border-color: var(--demo-line); }
 .demo-mobile .phone-panel--guide .step::before { background: var(--demo-accent-soft); color: var(--demo-accent); }
 .demo-mobile .phone-panel--guide .step.active::before { background: var(--demo-accent); color: var(--demo-on-accent); }
-.demo-mobile .score, .demo-mobile .score-grid, .demo-mobile details { border-color: var(--demo-line); background: var(--demo-paper); }
+.demo-mobile .score { border-color: var(--demo-line); background: var(--demo-paper); }
 .demo-mobile code { background: var(--demo-background); color: var(--demo-ink); }
 .demo-mobile .demo-picker { background: var(--demo-paper); color: var(--demo-ink); border-color: var(--demo-line); }
 .demo-mobile .demo-picker::backdrop { background: oklch(.18 .02 260 / .55); }
