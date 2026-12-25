@@ -136,7 +136,11 @@ class OrrerySurfaces {
   }
 
   textureWidth(name) {
-    return (name === "sun" ? !this.matteoSun : ["earth", "clouds", "mars", "mars-relief", "mercury-relief", "jupiter", "uranus", "neptune"].includes(name)) ? 4096 : 2048;
+    return (name === "sun" ? !this.matteoSun : !["mercury", "venus", "saturn", "land", "night"].includes(name)) ? 4096 : 2048;
+  }
+
+  extent(name) {
+    return name === "saturn" ? 2.4 : 1.25;
   }
 
   textureSource(name, width) {
@@ -334,7 +338,7 @@ class OrrerySurfaces {
         vec2 uv = vec2((radius - 1.2363) / 1.0931, 0.5);
         return ${gradients ? "texture2DLodEXT(ring, uv, blur)" : "texture2D(ring, uv)"} * step(abs(uv.x - 0.5), 0.5);
       }
-      vec4 ringLight(out float depth) {
+      vec4 ringLight(vec3 round, out float depth) {
         vec3 right = toLocal(vec3(1.0, 0.0, 0.0)), up = toLocal(vec3(0.0, 1.0, 0.0)), ray = toLocal(vec3(0.0, 0.0, 1.0));
         ray.z = abs(ray.z) < 0.001 ? 0.001 : ray.z;
         right -= ray * right.z / ray.z;
@@ -345,7 +349,7 @@ class OrrerySurfaces {
         vec2 away = hit.xy / max(radius, 0.001);
         float pixel = length(vec2(dot(away, right.xy), dot(away, up.xy))) / discPx;
         vec4 texel = ringTexel(radius, log2(max(1.0, pixel * 3747.0)));
-        vec3 sun = toLocal(light), round = vec3(1.0, 1.0, 1.0 / flatness), axis = normalize(sun * round);
+        vec3 sun = toLocal(light), axis = normalize(sun * round);
         float along = dot(hit * round, axis), lit = along < 0.0 ? smoothstep(0.985, 1.015, length(hit * round - axis * along)) : 1.0;
         float side = ray.z * sun.z > 0.0 ? 1.0 : 0.3;
         return vec4(expose(linearColour(texel.rgb) * (0.01 + 1.4 * lit * side)), texel.a);
@@ -388,7 +392,7 @@ class OrrerySurfaces {
         float a = dot(ray, ray), b = dot(origin, ray), inside = b * b - a * (dot(origin, origin) - 1.0);
         float r2 = kind == 2.0 ? dot(point, point) : 1.0 - inside / a;
         float depth = -2.0;
-        vec4 behind = kind == 2.0 ? vec4(0.0) : kind == 3.0 ? ringLight(depth) : airLight(sqrt(r2) - 1.0);
+        vec4 behind = kind == 2.0 ? vec4(0.0) : kind == 3.0 ? ringLight(round, depth) : airLight(sqrt(r2) - 1.0);
         if (r2 > 1.0) {
           gl_FragColor = kind == 2.0 ? prominence() : behind;
           return;
@@ -402,10 +406,10 @@ class OrrerySurfaces {
         if (kind == 2.0 && photosphere > 0.5) uv += (vec2(valueNoise(frame * 3.0 + time * 0.02), valueNoise(frame * 3.0 + 17.0 - time * 0.02)) - 0.5) * 0.012;
         #endif
         vec3 colour = mapColour(surface, uv);
+        float cover = smoothstep(0.0, edge, 1.0 - sqrt(r2)), alpha = mix(behind.a, 1.0, cover);
         if (kind == 2.0) {
           if (matteo > 0.5) {
-            vec2 spun = mat2(cos(phase), sin(phase), -sin(phase), cos(phase)) * local.xy;
-            vec2 capUV = vec2(atan(local.z, spun.x) / (2.0 * PI) + 0.5, 0.5 + asin(clamp(spun.y, -1.0, 1.0)) / PI);
+            vec2 capUV = vec2(atan(local.z, frame.x) / (2.0 * PI) + 0.5, 0.5 + asin(clamp(frame.y, -1.0, 1.0)) / PI);
             colour = mix(colour, mapColour(surface, capUV), smoothstep(0.8, 0.94, abs(local.z)));
             float intensity = dot(linearColour(colour), vec3(0.2126, 0.7152, 0.0722));
             vec3 emission = mix(vec3(intensity), linearColour(colour), sunPreserveColour);
@@ -421,13 +425,10 @@ class OrrerySurfaces {
         } else {
           vec3 up = normalize(local * round);
           n = vec3(dot(up, toLocal(vec3(1.0, 0.0, 0.0))), dot(up, toLocal(vec3(0.0, 1.0, 0.0))), dot(up, toLocal(vec3(0.0, 0.0, 1.0))));
-          float cover = smoothstep(0.0, edge, 1.0 - sqrt(r2)), alpha = mix(behind.a, 1.0, cover);
           colour = mix(behind.rgb * behind.a, planetColour(colour, uv, n, up, local / round), cover) / max(alpha, 0.001);
           if (depth > reach) colour = mix(colour, behind.rgb, behind.a);
-          gl_FragColor = vec4(colour, alpha);
-          return;
         }
-        gl_FragColor = vec4(colour, smoothstep(0.0, edge, 1.0 - sqrt(r2)));
+        gl_FragColor = vec4(colour, alpha);
       }
     `);
     const program = gl.createProgram();
@@ -460,13 +461,7 @@ class OrrerySurfaces {
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     this.uniforms = Object.fromEntries(["surface", "corona", "clouds", "land", "night", "ring", "terrain", "relief", "flatness", "air", "matteo", "sunColour", "sunPreserveColour", "view", "tilt", "phase", "kind", "edge", "photosphere", "discPx", "time", "light", "window"].map(name => [name, gl.getUniformLocation(this.program, name)]));
-    gl.uniform1i(this.uniforms.surface, 0);
-    gl.uniform1i(this.uniforms.corona, 1);
-    gl.uniform1i(this.uniforms.clouds, 2);
-    gl.uniform1i(this.uniforms.land, 3);
-    gl.uniform1i(this.uniforms.night, 4);
-    gl.uniform1i(this.uniforms.ring, 5);
-    gl.uniform1i(this.uniforms.terrain, 6);
+    ["surface", "corona", "clouds", "land", "night", "ring", "terrain"].forEach((name, i) => gl.uniform1i(this.uniforms[name], i));
     this.ready = true;
     return true;
   }
@@ -534,7 +529,7 @@ class OrrerySurfaces {
     this.drawn = {};
     if (!this.gl || this.pedro) return;
     const resolution = dpr * this.renderScale;
-    const items = bodies.map(([name, x, y, radius, light = [-0.35, 0.28, 0.9]]) => ({ name, radius, light, box: OrrerySurfaces.visibleBox(ctx, x, y, radius, name === "saturn" ? 2.4 : 1.25, dpr, resolution) }))
+    const items = bodies.map(([name, x, y, radius, light = [-0.35, 0.28, 0.9]]) => ({ name, radius, light, box: OrrerySurfaces.visibleBox(ctx, x, y, radius, this.extent(name), dpr, resolution) }))
       .filter(({ name, radius, box }) => this.maps[name] && radius > 0 && box && !(name === "sun" && this.customSun))
       .sort((a, b) => b.box.dh - a.box.dh);
     if (!items.length || !this.prepare()) return;
@@ -565,12 +560,8 @@ class OrrerySurfaces {
     const gl = this.gl;
     gl.viewport(item.left, item.bottom, box.dw, box.dh);
     gl.uniform4fv(this.uniforms.window, box.window);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.maps[name].texture);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, (this.maps.corona || this.maps[name]).texture);
-    for (const [i, layer] of ["clouds", "land", "night", "ring", `${name}-relief`].entries()) {
-      gl.activeTexture(gl.TEXTURE2 + i);
+    for (const [i, layer] of [name, "corona", "clouds", "land", "night", "ring", `${name}-relief`].entries()) {
+      gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, (this.maps[layer] || this.maps[name]).texture);
     }
     gl.uniform1f(this.uniforms.matteo, this.matteoSun ? 1 : 0);
@@ -582,7 +573,7 @@ class OrrerySurfaces {
     gl.uniform1f(this.uniforms.relief, this.maps[`${name}-relief`] ? 1 : 0);
     gl.uniform1f(this.uniforms.flatness, this.flatness[name] || 1);
     gl.uniform4fv(this.uniforms.air, this.air[name] || [0, 0, 0, 0]);
-    gl.uniform1f(this.uniforms.kind, this.layers.earth.every(layer => this.maps[layer]) && name === "earth" ? 1 : name === "sun" ? 2 : name === "saturn" && this.maps.ring ? 3 : 0);
+    gl.uniform1f(this.uniforms.kind, { earth: this.layers.earth.every(layer => this.maps[layer]) ? 1 : 0, sun: 2, saturn: this.maps.ring ? 3 : 0 }[name] || 0);
     gl.uniform1f(this.uniforms.edge, 1 / (radius * resolution));
     gl.uniform1f(this.uniforms.photosphere, this.photosphere ? 1 : 0);
     gl.uniform1f(this.uniforms.discPx, radius * resolution);
@@ -596,7 +587,7 @@ class OrrerySurfaces {
     if (this.pedro) return this.pedro.draw(ctx, name, x, y, radius, yaw, elevation, dpr, -this.spinOf(name), this.tilts[name] * Math.PI / 180);
     if (!this.maps[name] || radius <= 0) return false;
     const resolution = dpr * this.renderScale;
-    if (!this.drawn[name] && !OrrerySurfaces.visibleBox(ctx, x, y, radius, name === "saturn" ? 2.4 : 1.25, dpr, resolution)) return true;
+    if (!this.drawn[name] && !OrrerySurfaces.visibleBox(ctx, x, y, radius, this.extent(name), dpr, resolution)) return true;
     if (this.gl && !this.prepare()) return false;
     const tilt = this.tilts[name] * Math.PI / 180;
     let phase;
