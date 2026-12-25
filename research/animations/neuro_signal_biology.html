@@ -7,19 +7,7 @@
   <title>What happens at a synapse?</title>
   <link rel="stylesheet" href="../demo-nav.css?v=20260910-space">
   <style>
-    :root {
-      color-scheme: light;
-      --background: #f4f4f2;
-      --paper: #ffffff;
-      --ink: #202124;
-      --muted: #62666d;
-      --line: #d8dadd;
-      --pre: #b75b27;
-      --synapse: #2674a8;
-      --voltage: #4c7d46;
-      --spike: #b52d32;
-      --threshold: #8c6b19;
-    }
+    :root { color-scheme: light; }
 
     * { box-sizing: border-box; }
 
@@ -68,7 +56,7 @@
     }
 
     .controls > *, .workspace > *, section { min-width: 0; }
-    .status, .section-note, .step, .legend { overflow-wrap: anywhere; }
+    .status, .step, .legend { overflow-wrap: anywhere; }
 
     button {
       border: 1px solid #aeb2b7;
@@ -135,8 +123,6 @@
       font-size: 16px;
     }
 
-    .status strong { display: inline-block; margin-right: 5px; }
-
     .workspace {
       display: grid;
       grid-template-columns: minmax(350px, .85fr) minmax(500px, 1.35fr);
@@ -150,12 +136,6 @@
       padding: 17px;
     }
 
-    .section-note {
-      color: var(--muted);
-      font-size: 14px;
-      margin-bottom: 12px;
-    }
-
     .anatomy svg {
       display: block;
       width: 100%;
@@ -167,20 +147,6 @@
       font-family: Arial, Helvetica, sans-serif;
       font-size: 14px;
       fill: var(--ink);
-    }
-
-    .diagram-small {
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 12px;
-      fill: var(--muted);
-    }
-
-    .signal-dot, .transmitter, .ion-flow, .output-dot {
-      opacity: 0;
-    }
-
-    .cell-fill {
-      transition: fill 120ms linear;
     }
 
     .scope {
@@ -210,33 +176,6 @@
       align-items: center;
       gap: 7px;
     }
-
-    details.technical-details {
-      margin: 14px 0 18px;
-      border: 1px solid var(--line);
-      background: var(--paper);
-    }
-
-    details.technical-details summary {
-      display: flex;
-      min-height: 44px;
-      align-items: center;
-      padding: 0 14px;
-      color: var(--synapse);
-      cursor: pointer;
-      font-weight: bold;
-    }
-
-    .technical-content {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      padding: 0 14px 14px;
-    }
-
-    .technical-content h3 { margin: 0 0 5px; font-size: 15px; }
-    .technical-content p { color: var(--muted); font-size: 14px; }
-    .technical-content p + p { margin-top: 8px; }
 
     .swatch {
       display: inline-block;
@@ -288,95 +227,7 @@
       font-size: 13px;
     }
 
-    .answer {
-      margin-top: 18px;
-      padding: 18px;
-      background: var(--paper);
-      border: 1px solid var(--line);
-    }
-
-    .answer-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-      margin-top: 12px;
-    }
-
-    .answer h3 {
-      margin: 0 0 5px;
-      font-size: 16px;
-    }
-
-    .answer p {
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .project-note {
-      margin-top: 18px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .project-note strong { color: var(--ink); }
-
     [hidden] { display: none !important; }
-
-
-
-
-
-    .d-step { font-family: Arial, Helvetica, sans-serif; font-size: 12px; fill: var(--muted); }
-    .d-num { font-family: Arial, Helvetica, sans-serif; font-size: 12px; fill: var(--ink); font-variant-numeric: tabular-nums; }
-
-    .anatomy.scene svg { min-height: 0; }
-
-    .readout {
-      display: block;
-      margin: 4px 0 7px;
-      font-size: 17px;
-      font-weight: bold;
-      font-variant-numeric: tabular-nums;
-    }
-    .readout.inward { color: var(--synapse); }
-    .readout.outward { color: var(--pre); }
-    .readout.up { color: var(--spike); }
-    .readout.down { color: var(--voltage); }
-    .readout.none { color: var(--muted); }
-
-    .symbol { display: block; margin-top: 8px; color: #9498a0; font-size: 12px; }
-
-
-    #currentScope { height: 330px; }
-
-    .trace-note { margin-top: 11px; color: var(--muted); font-size: 13px; }
-
-    .group-label {
-      flex-basis: 100%;
-      margin-bottom: -4px;
-      color: var(--ink);
-      font-size: 13px;
-      font-weight: bold;
-    }
-
-    .group-label span { font-weight: normal; color: var(--muted); }
-
-    .nernst {
-      flex-basis: 100%;
-      padding: 8px 11px;
-      background: #f2f4f2;
-      border-left: 3px solid var(--voltage);
-      color: var(--ink);
-      font-size: 13.5px;
-      line-height: 1.55;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .nernst em { color: var(--muted); font-style: normal; }
-
-    .controls.group { border-bottom: 0; padding-bottom: 4px; }
-    .controls.group + .controls.group { border-top: 0; margin-top: 0; padding-top: 4px; }
-    .controls.group.last { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 
     @media (max-width: 900px) {
       .workspace { grid-template-columns: 1fr; }
@@ -385,9 +236,7 @@
       .step-list { grid-template-columns: 1fr; }
       .step { min-height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
       .step:last-child { border-bottom: 0; }
-      .answer-grid { grid-template-columns: 1fr; }
       canvas { height: 460px; }
-      #currentScope { height: 300px; }
     }
 
     @media (max-width: 520px) {
@@ -397,7 +246,6 @@
       .segmented button { flex: 1 1 0; padding-inline: 8px; }
       label { flex-basis: 100%; }
       input[type="range"] { flex: 1 1 auto; min-width: 0; }
-      .technical-content { grid-template-columns: 1fr; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -463,7 +311,6 @@
 <path id="receivingPath" d="M220 353 C219 400 211 445 220 471" stroke="var(--voltage)" stroke-width="6" fill="none"/>
 <path id="postPath" d="M254 517 C309 532 358 574 422 603" stroke="var(--voltage)" stroke-width="6" fill="none"/>
 <g class="diagram-label"><text id="firstLabel" x="276" y="65" font-weight="bold">First neuron</text><text id="axonLabel" x="279" y="179">Axon</text><text id="terminalLabel" x="287" y="246">Terminal</text><text id="gapLabel" x="287" y="314">Synaptic gap</text><text id="channelLabel" x="287" y="349">Ion channels</text><text id="dendriteLabel" x="28" y="397">Dendrite</text><text id="receiverLabel" x="24" y="633" font-weight="bold">Receiving neuron</text><text id="outputLabel" x="328" y="633">Output axon</text></g>
-<circle id="preDot" r="8"/><circle id="postDot" r="8"/><g id="transmitters"></g><g id="ions"></g>
 </svg>
     </section>
 
@@ -606,31 +453,12 @@
     return d + " Z";
   }
 
-  function bezierPoints(p0, p1, p2, p3, count) {
-    const points = [];
-    for (let i = 0; i <= count; i++) {
-      const t = i / count;
-      const u = 1 - t;
-      points.push([
-        u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
-        u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]
-      ]);
-    }
-    return points;
-  }
-
   const NS = "http://www.w3.org/2000/svg";
 
   function node(name, attributes, parent) {
     const element = document.createElementNS(NS, name);
     Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
     if (parent) parent.appendChild(element);
-    return element;
-  }
-
-  function label(x, y, text, className, parent) {
-    const element = node("text", { x, y, class: className }, parent);
-    element.textContent = text;
     return element;
   }
 
@@ -680,16 +508,11 @@
   const status = document.getElementById("status");
   const prePath = document.getElementById("prePath");
   const postPath = document.getElementById("postPath");
-  const preDot = document.getElementById("preDot");
-  const postDot = document.getElementById("postDot");
-  const transmitters = [...document.querySelectorAll(".transmitter")];
-  const ions = [...document.querySelectorAll(".ion-flow")];
   const receivingCell = document.getElementById("receivingCell");
   const receivingPath = document.getElementById("receivingPath");
   const diagram = document.getElementById("diagram");
   const steps = [...document.querySelectorAll(".step")];
-  const svgNamespace = "http://www.w3.org/2000/svg";
-  const eventLayer = document.createElementNS(svgNamespace, "g");
+  const eventLayer = document.createElementNS(NS, "g");
   eventLayer.setAttribute("aria-hidden", "true");
   diagram.appendChild(eventLayer);
 
@@ -698,9 +521,7 @@
     synapse: DemoTheme.colour('current'),
     voltage: DemoTheme.colour('voltage'),
     spike: DemoTheme.colour('spike'),
-    threshold: DemoTheme.colour('threshold'),
-    grid: DemoTheme.colour('grid'),
-    text: DemoTheme.colour('muted')
+    threshold: DemoTheme.colour('threshold')
   };
 
   const firingLevel = 4;
@@ -733,26 +554,10 @@
   }
 
   function timeline() {
-    if (scenario === "single") {
-      return {
-        min: -5,
-        max: 10,
-        pulseTimes: [0],
-        interval: null
-      };
-    }
+    if (scenario === "single") return { min: -5, max: 10, pulseTimes: [0] };
     const interval = 1000 / Number(frequencySlider.value);
     const pulseTimes = Array.from({ length: 12 }, (_, index) => index * interval);
-    return {
-      min: -5,
-      max: pulseTimes.at(-1) + 30,
-      pulseTimes,
-      interval
-    };
-  }
-
-  function nerveSpike(t) {
-    return DemoInputSpike(t);
+    return { min: -5, max: pulseTimes.at(-1) + 30, pulseTimes };
   }
 
   function synapticCurrent(t) {
@@ -801,7 +606,7 @@
       let current = 0, pre = 0;
       pulses.forEach(pulseTime => {
         current += synapticCurrent(t - pulseTime) * strength * sign;
-        pre += nerveSpike(t - pulseTime);
+        pre += DemoInputSpike(t - pulseTime);
       });
       if(t-lastSpike<refractoryPeriod) voltage=0;
       else voltage += (-voltage / membraneTimeConstant + current * currentToVoltage) * timeStep;
@@ -833,35 +638,9 @@
     return trace.voltages[lower] * (1 - fraction) + trace.voltages[lower + 1] * fraction;
   }
 
-  function signalValues(t) {
-    const strength = Number(strengthSlider.value);
-    const inhibitory = kindSelect.value === "inh";
-    const currentSign = inhibitory ? -0.65 : 1;
-    const pulses = timeline().pulseTimes;
-    let pre = 0;
-    let current = 0;
-    let voltage = 0;
-    pulses.forEach(pulseTime => {
-      const age = t - pulseTime;
-      pre += nerveSpike(age);
-      current += synapticCurrent(age) * strength * currentSign;
-    });
-    voltage = receivingVoltageAt(t);
-    return {
-      pre,
-      current,
-      voltage
-    };
-  }
-
   function findSpikeTimes() {
     if (kindSelect.value !== "exc") return null;
     return responseTrace().spikeTimes;
-  }
-
-  function willFire() {
-    const spikeTimes = findSpikeTimes();
-    return spikeTimes && spikeTimes.length > 0;
   }
 
   function drawGraphs(progress) {
@@ -891,17 +670,10 @@
     const showApproachingPulse = upcomingPulse !== null && upcomingPulse - biologicalTime <= 1;
     const eventPulse = showApproachingPulse ? upcomingPulse : latestPulse;
     const eventAge = biologicalTime - eventPulse;
-    const followingPulse = eventPulse + (range.interval || Infinity);
-    const pulseSpikes = (findSpikeTimes() || []).filter(time => time >= eventPulse && time < followingPulse);
-    const latestSpike = pulseSpikes.filter(time => time <= biologicalTime).at(-1);
 
     return {
       biologicalTime,
-      eventAge,
-      pulseFired: pulseSpikes.length > 0,
-      outputProgress: latestSpike === undefined
-        ? null
-        : Math.max(0, Math.min(1, (biologicalTime - latestSpike) / 2))
+      eventAge
     };
   }
 
@@ -909,14 +681,13 @@
     lastDiagramStep=forcedStep;
     const state = animationState(progress);
     const age = state.eventAge;
-    resetVisuals();
 
     renderAllActiveEvents(state.biologicalTime);
 
     // The receiving cell reflects the combined response from every pulse.
     // A newly added incoming pulse must not erase voltage left by earlier ones.
     const inhibitory = kindSelect.value === "inh";
-    const voltage = signalValues(state.biologicalTime).voltage;
+    const voltage = receivingVoltageAt(state.biologicalTime);
     const intensity=Math.max(0,Math.min(1,Math.abs(voltage)/firingLevel));
     const target=inhibitory?'device':'voltage';
     receivingCell.setAttribute('fill',`color-mix(in oklch, var(--demo-neuron-soft) ${100-intensity*50}%, var(--demo-${target}))`);
@@ -928,14 +699,13 @@
       age < 0.8 ? 3 :
       age < 4 ? 4 : 5);
 
-    const didFire = outputActive;
     steps.forEach((step, index) => {
       step.classList.toggle("active", index + 1 === activeStep);
-      step.classList.toggle("not-reached", index === 4 && activeStep === 5 && !didFire);
+      step.classList.toggle("not-reached", index === 4 && activeStep === 5 && !outputActive);
     });
 
     if(progress>=1&&forcedStep===null)status.textContent=completionText();
-    else updateStatus(activeStep, didFire);
+    else updateStatus(activeStep, outputActive);
   }
 
   function renderAllActiveEvents(biologicalTime) {
@@ -984,27 +754,12 @@
   }
 
   function makeCircle(cx, cy, radius, fill) {
-    const circle = document.createElementNS(svgNamespace, "circle");
+    const circle = document.createElementNS(NS, "circle");
     circle.setAttribute("cx", cx.toFixed(1));
     circle.setAttribute("cy", cy.toFixed(1));
     circle.setAttribute("r", radius);
     circle.setAttribute("fill", fill);
     return circle;
-  }
-
-  function resetVisuals() {
-    preDot.style.opacity = "0";
-    postDot.style.opacity = "0";
-    transmitters.forEach(dot => dot.style.opacity = "0");
-    ions.forEach(dot => dot.style.opacity = "0");
-    receivingCell.setAttribute("fill", "var(--demo-neuron-soft)");
-    eventLayer.replaceChildren();
-  }
-
-  function positionDot(dot, path, fraction) {
-    const point = path.getPointAtLength(path.getTotalLength() * Math.max(0, Math.min(1, fraction)));
-    dot.setAttribute("cx", point.x.toFixed(1));
-    dot.setAttribute("cy", point.y.toFixed(1));
   }
 
   function updateStatus(step, pulseFired) {

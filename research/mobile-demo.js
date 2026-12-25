@@ -50,8 +50,8 @@
     const panels = new Map();
     const buttons = [];
     const views = config.watch
-      ? [["watch", "Animation"], ["graph", "Graphs"], ["guide", document.body.dataset.demo === "comparison" ? "Results" : "Sequence"], ["settings", "Settings"]]
-      : [["graph", "Compare"], ["guide", document.body.dataset.demo === "comparison" ? "Results" : "Sequence"], ["settings", "Settings"]];
+      ? [["watch", "Animation"], ["graph", "Graphs"], ["guide", "Sequence"], ["settings", "Settings"]]
+      : [["graph", "Compare"], ["guide", "Results"], ["settings", "Settings"]];
 
     function select(id, focus = false) {
       if (wide.matches) id = config.watch ? "watch" : "graph";
@@ -183,19 +183,13 @@
     dock.setAttribute("aria-label", "Playback controls");
     config.playback.forEach(selector => move(document.querySelector(selector), dock));
 
-
     const speed = make("div", "phone-speed");
     move(source.querySelector("#speed")?.closest("label"), speed);
 
     const settings = panels.get("settings");
     settings.append(make("h2", "", "Input settings"));
     const controls = source.querySelector(".controls");
-    if (controls) move(controls, settings);
-    if (config.settings) {
-      const extra = make("div", "phone-extra-settings");
-      source.querySelectorAll(config.settings).forEach(element => move(element, extra));
-      settings.append(extra);
-    }
+    move(controls, settings);
 
     const guide = panels.get("guide");
     config.guide.forEach(selector => move(source.querySelector(selector), guide));

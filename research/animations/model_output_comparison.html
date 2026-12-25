@@ -7,27 +7,7 @@
   <title>How do the synapse models compare?</title>
   <link rel="stylesheet" href="../demo-nav.css?v=20260910-space">
   <style>
-    :root {
-      color-scheme: light;
-      --background: oklch(0.965 0.008 85);
-      --paper: oklch(0.992 0.006 85);
-      --ink: oklch(0.25 0.018 245);
-      --muted: oklch(0.48 0.025 245);
-      --line: oklch(0.86 0.015 85);
-      --electrical: oklch(0.55 0.14 58);
-      --biology: oklch(0.49 0.105 145);
-      --data: oklch(0.50 0.115 240);
-      --memristor: oklch(0.49 0.12 302);
-      --memristor-deep: oklch(0.42 0.115 315);
-      --input: var(--electrical);
-      --target: var(--data);
-      --tm: var(--biology);
-      --exp2: oklch(0.53 0.09 195);
-      --fan: var(--memristor);
-      --bohao: var(--memristor-deep);
-      --cursor: oklch(0.40 0.025 245);
-      --wash: oklch(0.95 0.025 240);
-    }
+    :root { color-scheme: light; }
 
     * { box-sizing: border-box; }
 
@@ -72,8 +52,8 @@
       border-bottom: 1px solid var(--line);
     }
 
-    .controls > *, .comparison, .scope-wrap, .notes > *, details { min-width: 0; }
-    .status, .legend, .score, .notes, details { overflow-wrap: anywhere; }
+    .controls > *, .comparison, .scope-wrap { min-width: 0; }
+    .status, .score { overflow-wrap: anywhere; }
 
     button {
       min-height: 44px;
@@ -135,8 +115,6 @@
       font-size: 16px;
     }
 
-    .status strong { display: inline-block; margin-right: 5px; }
-
     .comparison {
       background: var(--paper);
       border: 1px solid var(--line);
@@ -165,30 +143,6 @@
       border: 0;
     }
 
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 18px;
-      margin-top: 11px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .legend span { display: inline-flex; align-items: center; gap: 7px; }
-    .swatch { display: inline-block; width: 18px; height: 3px; }
-
-    details {
-      margin-top: 18px;
-      padding-top: 14px;
-      border-top: 1px solid var(--line);
-    }
-    summary {
-      min-height: 44px;
-      padding: 10px 0;
-      color: var(--data);
-      font-weight: bold;
-      cursor: pointer;
-    }
     .benchmark-intro { max-width: 72ch; color: var(--muted); font-size: 14px; }
     .scores { margin: 12px 0 0; border-top: 1px solid var(--line); }
     .score {
@@ -203,35 +157,9 @@
     .score-value { color: var(--ink); font-weight: bold; font-variant-numeric: tabular-nums; }
     .score-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 
-    .notes {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      margin-top: 18px;
-    }
-
-    .notes section {
-      min-width: 0;
-      padding: 17px;
-      background: var(--paper);
-      border: 1px solid var(--line);
-    }
-
-    .notes p, .notes li { color: var(--muted); font-size: 14px; }
-    .notes p + p { margin-top: 9px; }
-    .notes ul { margin: 10px 0 0; padding-left: 20px; }
-    .notes li + li { margin-top: 6px; }
-    code {
-      color: var(--ink);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-
     @media (max-width: 760px) {
       main { width: calc(100% - 20px); padding-top: 20px; }
       canvas { height: 620px; }
-      .notes { grid-template-columns: 1fr; }
       .controls button { flex: 1 1 0; }
       .controls #play { flex-basis: 100%; }
       .controls label {
@@ -357,14 +285,7 @@
     tm: cssColour("--tm"),
     exp2: cssColour("--exp2"),
     fan: cssColour("--fan"),
-    bohao: cssColour("--bohao"),
-    grid: cssColour("--line"),
-    text: cssColour("--muted"),
-    ink: cssColour("--ink"),
-    cursor: cssColour("--cursor"),
-    paper: cssColour("--paper"),
-    background: cssColour("--background"),
-    inputSoft: "oklch(0.55 0.14 58 / 0.22)"
+    bohao: cssColour("--bohao")
   };
 
   const patterns = platformData.protocols;
@@ -396,7 +317,6 @@
   let pausedAt = 0;
   let animationFrame = 0;
   let resizeFrame = 0;
-  let lastStatusBucket = -1;
   let previousSpeed = Number(speed.value);
   const baseDuration = 6500;
 
@@ -422,7 +342,6 @@
     canvas.width = Math.round(rect.width * ratio);
     canvas.height = Math.round(rect.height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (running) playButton.textContent = paused ? "Resume" : "Pause";
     draw(progress);
   }
 
@@ -465,7 +384,7 @@
     return Math.max(0, Math.min(1, (clock - startTime) / duration()));
   }
 
-  function updateStatus(force = false) {
+  function updateStatus() {
     const time=Math.round(selectedTime(selectedPattern(), progress));
     const text=`The graphs show each response at ${time} ms.`;
     if(status.textContent!==text)status.textContent=text;
@@ -479,7 +398,7 @@
     pauseButton.textContent = "Pause";
     playButton.textContent = "Play";
     draw(progress);
-    updateStatus(true);
+    updateStatus();
   }
 
   function animate(now) {
@@ -499,32 +418,21 @@
     if (reset || progress >= 1) progress = 0;
     if (reducedMotion.matches) {
       finish();
-
       return;
     }
     running = true;
     paused = false;
     startTime = performance.now() - progress * duration();
-    lastStatusBucket = -1;
     pauseButton.disabled = false;
     pauseButton.textContent = "Pause";
     playButton.textContent = "Pause";
-    updateStatus(true);
+    updateStatus();
     animationFrame = requestAnimationFrame(animate);
   }
 
   playButton.addEventListener("click", () => {
-    if (running && !paused) {
+    if (running) {
       pauseButton.click();
-      return;
-    }
-    if (paused) {
-      const pausedDuration = performance.now() - pausedAt;
-      startTime += pausedDuration;
-      paused = false;
-      pauseButton.textContent = "Pause";
-      playButton.textContent = "Pause";
-      animationFrame = requestAnimationFrame(animate);
       return;
     }
     start(progress >= 1);
@@ -545,7 +453,7 @@
       cancelAnimationFrame(animationFrame);
       pauseButton.textContent = "Resume";
       playButton.textContent = "Resume";
-      updateStatus(true);
+      updateStatus();
     }
   });
 
@@ -568,7 +476,6 @@
     pauseButton.disabled = true;
     pauseButton.textContent = "Pause";
     playButton.textContent = "Play";
-    lastStatusBucket = -1;
     draw(progress);
     status.textContent = 'The graphs show the selected input.';
   });
@@ -591,12 +498,12 @@
     if (event.matches) finish();
   });
 
-  document.addEventListener('demo:preview', () => { progress=.68; draw(progress); updateStatus(true); });
+  document.addEventListener('demo:preview', () => { progress=.68; draw(progress); updateStatus(); });
   updateModelChoice();
   if (reducedMotion.matches) {
     progress = 1;
     draw(progress);
-    updateStatus(true);
+    updateStatus();
   }
 })();
 </script>
