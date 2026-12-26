@@ -708,15 +708,16 @@
     const id = searchId;
     setTimeout(() => id === searchId && engineReply(search(BLACK, 500)), 30);
   };
+  const dropWorker = () => {
+    worker?.terminate();
+    worker = null;
+    if (thinking) searchHere();
+  };
   const startWorker = () => {
     try {
       const w = new Worker(workerSrc);
       w.onmessage = ({ data }) => data.id === searchId && engineReply(data);
-      w.onerror = () => {
-        w.terminate();
-        worker = null;
-        if (thinking) searchHere();
-      };
+      w.onerror = dropWorker;
       return w;
     } catch {
       return null;
@@ -725,9 +726,10 @@
   const engineMove = () => {
     thinking = true;
     setStatus("Engine is thinking…");
-    searchId++;
-    if (worker) worker.postMessage({ id: searchId, moves: history.map(h => h.m) });
-    else searchHere();
+    const id = ++searchId;
+    if (!worker) return searchHere();
+    worker.postMessage({ id, moves: history.map(h => h.m) });
+    setTimeout(() => thinking && id === searchId && dropWorker(), 3000);
   };
 
   boardEl.addEventListener("click", e => {
