@@ -921,7 +921,7 @@
     const unchanged = renderFrame(T, cSm);
     const planet = Math.round(cRaw);
     surfaces.updateTextures([planet, planet + 1, planet - 1].filter(k => chapters[k]).map(k => chapters[k].body));
-    const key = [spin, lean, zoomOffset, heading.over.value, heading.rise.value, ...wide].map(v => v.toFixed(12)).join();
+    const key = [spin, spinTarget, lean, zoomOffset, heading.over.value, heading.rise.value, ...wide].map(v => v.toFixed(12)).join();
     loop = unchanged && key === motion && !pending() ? "asleep" : "running";
     motion = key;
     if (loop === "running") requestAnimationFrame(tick);
@@ -932,7 +932,7 @@
   new ResizeObserver(() => { recalcCenters(); wake(); }).observe(document.body);
   window.addEventListener("scroll", () => { surfaces.detailAfter = performance.now() / 1000 + 0.18; }, { passive: true });
   ["scroll", "resize", "load", "pageshow"].forEach(type => window.addEventListener(type, wake, { passive: true }));
-  ["pointermove", "pointercancel", "pointerleave", "gesturechange", "wheel"].forEach(type => canvas.addEventListener(type, wake, { passive: true }));
+  ["pointermove", "pointerup", "pointercancel", "pointerleave", "gesturechange", "wheel"].forEach(type => canvas.addEventListener(type, wake, { passive: true }));
   [backdrop, ringMap].forEach(image => image.addEventListener("load", wake));
   const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => { wake(); watchDpr(); }, { once: true });
   watchDpr();
