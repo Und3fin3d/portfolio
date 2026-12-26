@@ -60,15 +60,15 @@
 <canvas id="solar-canvas" aria-label="A live 3D solar system. Planet positions are computed for today's date. Each section of this site lives on a planet; scroll to travel between them, drag to rotate, and pinch to zoom."></canvas>
 
 <header class="site-head">
-  <a class="site-head__name" href="#top" data-goto="#top">Will.</a>
+  <a class="site-head__name" href="#top">Will.</a>
   <details class="site-head__sections" open>
     <summary><span id="site-menu-current">Home</span><span class="site-head__menu-mark" aria-hidden="true">+</span></summary>
     <nav class="site-head__nav site-head__nav--home" id="site-navigation" aria-label="Sections">
-      <a href="#digits" data-label="Demos"><span>Demos</span></a>
-      <a href="#projects" data-label="Work"><span>Work</span></a>
-      <a href="#background" data-label="About"><span>About</span></a>
-      <a href="#research" data-label="Research"><span>Research</span></a>
-      <a href="#contact" data-label="Contact"><span>Contact</span></a>
+      <a href="#digits"><span>Demos</span></a>
+      <a href="#projects"><span>Work</span></a>
+      <a href="#background"><span>About</span></a>
+      <a href="#research"><span>Research</span></a>
+      <a href="#contact"><span>Contact</span></a>
       <a class="site-head__nav-external" href="blog/"><span>Blog</span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
     </nav>
   </details>
@@ -361,8 +361,8 @@
 </div>
 
 <script src="js/main.js?v=20261225-tidy" defer></script>
-<script src="js/solar-surfaces.js?v=20261225-tidy" defer></script>
-<script src="js/solar.js?v=20261225-tidy" defer></script>
+<script src="js/solar-surfaces.js?v=20261226-webgl" defer></script>
+<script src="js/solar.js?v=20261226-webgl" defer></script>
 <script>addEventListener("load", () => ["js/nn-demo.js?v=20261225-tidy", "js/chess.js?v=20261225-tidy", "js/maze.js?v=20261225-tidy"].forEach(src => document.body.append(Object.assign(document.createElement("script"), { src, async: false }))));</script>
 <p style="text-align:center;font-size:0.8rem;padding:1rem"><a href="/privacy.html">Privacy and analytics controls</a></p>
 <script type="module" src="/js/analytics/tracker.js"></script>

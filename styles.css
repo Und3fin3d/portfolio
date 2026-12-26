@@ -9,14 +9,11 @@
   --paper-high: oklch(20.5% 0.009 250);
   --ink:        oklch(91% 0.008 235);
   --blue:       oklch(72% 0.035 220);
-  --blue-deep:  oklch(60% 0.04 220);
   --bronze:     oklch(74% 0.105 70);
   --muted:      oklch(64% 0.014 240);
   --dawn:       oklch(92% 0.01 235);
   --sunlit:     oklch(95% 0.022 80);
   --hairline:   color-mix(in oklab, var(--ink) 16%, transparent);
-  --grid-line:  color-mix(in oklab, var(--blue) 5%, transparent);
-  --grid-major: color-mix(in oklab, var(--blue) 8%, transparent);
 
   /* Signal colours: the accent a chapter borrows from the body it orbits,
      each drawn from that body's own surface. --signal is whichever one is
@@ -157,7 +154,7 @@ section[id], figure[id], footer[id] { scroll-margin-top: 4.5rem; }
   height: 100%;
   display: block;
   z-index: 0;
-  touch-action: none;
+  touch-action: pan-y;
   opacity: 0;
   transition: opacity 0.25s var(--ease);
 }
@@ -208,7 +205,7 @@ main {
 
 .chapter__inner {
   pointer-events: auto;
-  width: min(680px, 100%);
+  width: max(55%, min(var(--panel, 680px), 100% - 18rem));
   padding: clamp(1.4rem, 3vw, 2.4rem);
   border: 1px solid color-mix(in oklab, var(--ink) 10%, transparent);
   border-radius: 14px;
@@ -229,7 +226,7 @@ main {
 
 .chapter__inner--open :is(p, li) { text-shadow: 0 1px 12px var(--paper); }
 
-#projects .chapter__inner { width: min(800px, 100%); }
+#projects { --panel: 800px; }
 
 .chapter[data-side="r"] .chapter__inner {
   margin-left: auto;
@@ -619,7 +616,7 @@ main {
 
 #nn-canvas {
   display: block;
-  width: min(280px, 76vw);
+  width: min(280px, 100%);
   aspect-ratio: 1;
   height: auto;
   background: var(--paper-high);
@@ -1156,15 +1153,32 @@ main {
 
 /* ---------- responsive ---------- */
 
-@media (max-width: 780px) {
-  .is-hero .hud { background-image: linear-gradient(to top, var(--paper) 55%, transparent); }
+@media (max-width: 780px), (max-height: 660px) {
+  .is-hero .hud { background: linear-gradient(to top, var(--paper) 55%, transparent) no-repeat; }
+}
 
+@media (max-width: 780px) and (orientation: portrait) {
   .chapter { align-items: end; padding-bottom: 8rem; }
-  .chapter__inner { margin-top: 34vh; }
-  .chapter:not(.chapter--hero) .chapter__inner { margin-top: 24vh; }
+  .chapter .chapter__inner { width: 100%; margin-top: 24vh; }
+  .chapter--hero .chapter__inner { margin-top: 34vh; }
+}
+
+@media (max-height: 500px) {
+  .chapter--system { justify-items: start; }
+  .chapter--system .chapter__kicker { max-width: 9rem; }
+}
+
+@media (max-width: 780px) and (orientation: landscape) {
+  .chapter .ledger__row { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 1000px) {
   .chapter .demo__stage--chess,
-  .chapter .demo__stage--nn { grid-template-columns: 1fr; }
+  .chapter .demo__stage--nn { grid-template-columns: minmax(0, 1fr); }
   .chess-board { max-width: 340px; }
+}
+
+@media (max-width: 780px) {
   .hud {
     gap: 0.35rem 0.8rem;
     padding-bottom: calc(0.45rem + env(safe-area-inset-bottom));

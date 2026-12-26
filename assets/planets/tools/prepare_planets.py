@@ -1,6 +1,6 @@
 import argparse
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 Image.MAX_IMAGE_PIXELS = None
 SIZE = (4096, 2048)
@@ -44,6 +44,11 @@ def recolour(path, target):
     return image(display(intensity[..., None] / intensity[600:1450].mean() * linear(np.array(target) / 255)))
 
 
+def venus(path):
+    colour = np.asarray(Image.fromarray(np.pad(np.asarray(Image.open(path)), ((0, 0), (16, 16), (0, 0)), 'wrap')).filter(ImageFilter.GaussianBlur(2)), dtype=np.float32)[:, 16:-16] / 255
+    return image(np.array([236, 213, 166]) / 255 + colour - colour.mean(axis=(0, 1)))
+
+
 def earth(path, land):
     colour, ocean = read(path), read(land)[..., :1]
     return image(colour + (np.array([10, 30, 66]) / 255 - colour) * ocean * 0.6)
@@ -72,6 +77,7 @@ def prepare(sources, textures):
         save_web(picture, textures, name)
     for name, target in [('uranus', (150, 196, 206)), ('neptune', (88, 144, 196))]:
         save_web(recolour(f'{textures}/{name}.jpg', target), textures, name)
+    save_web(venus(f'{textures}/venus.jpg'), textures, 'venus')
     save_web(Image.open(f'{textures}/matteo/clouds.jpg'), textures, 'clouds', 60)
     for name in ['land', 'night']:
         save_web(Image.open(f'{textures}/matteo/{name}.jpg').resize((2048, 1024), Image.Resampling.LANCZOS), textures, name, 80)

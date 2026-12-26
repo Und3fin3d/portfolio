@@ -81,7 +81,7 @@ export class PedroSurfaces {
 
   draw(ctx, name, x, y, radius, yaw, elevation, dpr, phase, tilt) {
     const model = this.models[name];
-    if (!model || radius <= 0) return false;
+    if (!model) return false;
     if (this.active !== model) {
       if (this.active) this.scene.remove(this.active);
       this.scene.add(model);
