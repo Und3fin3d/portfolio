@@ -253,7 +253,7 @@
     }
   </style>
   <link rel="stylesheet" href="../mobile-demo.css?v=20261225-tidy">
-  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20260910-landscape4"></script>
+  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20261226-neurons"></script>
 <script src="../demo-input.js?v=20260910-waveform"></script>
 </head>
 <body data-demo="biology">
@@ -289,8 +289,6 @@
       <output id="speedOut">0.5×</output>
     </label>
   </div>
-
-
 
   <div class="status" id="status" aria-live="polite">Press Play to begin.</div>
 
@@ -366,133 +364,11 @@
 
 <script>
 (() => {
-  function seeded(seed) {
-    let value = seed >>> 0;
-    return () => {
-      value = (value + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(value ^ (value >>> 15), 1 | value);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function taperedPath(points, startWidth, endWidth) {
-    const left = [];
-    const right = [];
-    for (let i = 0; i < points.length; i++) {
-      const previous = points[Math.max(0, i - 1)];
-      const next = points[Math.min(points.length - 1, i + 1)];
-      let dx = next[0] - previous[0];
-      let dy = next[1] - previous[1];
-      const length = Math.hypot(dx, dy) || 1;
-      dx /= length;
-      dy /= length;
-      const fraction = i / Math.max(1, points.length - 1);
-      const half = (startWidth + (endWidth - startWidth) * fraction) / 2;
-      left.push([points[i][0] - dy * half, points[i][1] + dx * half]);
-      right.push([points[i][0] + dy * half, points[i][1] - dx * half]);
-    }
-    right.reverse();
-    const format = list => list.map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L");
-    return "M" + format(left) + " L" + format(right) + " Z";
-  }
-
-  // A neurite segment: a slightly curved polyline that drifts with the random
-  // walk so branches never look like straight rays.
-  function neurite(x, y, angle, length, steps, rng, curl) {
-    const points = [[x, y]];
-    let direction = angle;
-    for (let i = 0; i < steps; i++) {
-      direction += (rng() - 0.5) * curl;
-      const step = length / steps;
-      const last = points[points.length - 1];
-      points.push([last[0] + Math.cos(direction) * step, last[1] + Math.sin(direction) * step]);
-    }
-    return { points, endAngle: direction };
-  }
-
-  function dendriteTree(x, y, angle, length, width, depth, rng, output) {
-    const segment = neurite(x, y, angle, length, 7, rng, 0.34);
-    const endWidth = Math.max(0.7, width * 0.55);
-    output.push(taperedPath(segment.points, width, endWidth));
-    if (depth <= 0) return;
-    const tip = segment.points[segment.points.length - 1];
-    const spread = 0.42 + rng() * 0.3;
-    const children = depth > 1 ? 2 : (rng() > 0.35 ? 2 : 1);
-    for (let i = 0; i < children; i++) {
-      const side = children === 1 ? (rng() - 0.5) * 0.6 : (i === 0 ? -spread : spread);
-      dendriteTree(tip[0], tip[1], segment.endAngle + side, length * (0.62 + rng() * 0.18), endWidth, depth - 1, rng, output);
-    }
-  }
-
-  // Closed Catmull-Rom outline: an irregular soma that bulges where dendrites
-  // leave it, rather than a circle or an ellipse.
-  function somaPath(cx, cy, radius, angles, rng) {
-    const count = 26;
-    const points = [];
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
-      let bulge = 0;
-      angles.forEach(a => {
-        let difference = Math.abs(((angle - a + Math.PI) % (Math.PI * 2)) - Math.PI);
-        bulge = Math.max(bulge, Math.exp(-Math.pow(difference / 0.34, 2)));
-      });
-      const r = radius * (0.88 + 0.05 * Math.sin(i * 2.3) + (rng() - 0.5) * 0.07 + 0.26 * bulge);
-      points.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.92]);
-    }
-    let d = "M" + points[0][0].toFixed(2) + " " + points[0][1].toFixed(2);
-    for (let i = 0; i < count; i++) {
-      const p0 = points[(i - 1 + count) % count];
-      const p1 = points[i];
-      const p2 = points[(i + 1) % count];
-      const p3 = points[(i + 2) % count];
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += " C" + c1[0].toFixed(2) + " " + c1[1].toFixed(2) + "," + c2[0].toFixed(2) + " " + c2[1].toFixed(2) + "," + p2[0].toFixed(2) + " " + p2[1].toFixed(2);
-    }
-    return d + " Z";
-  }
-
-  const NS = "http://www.w3.org/2000/svg";
-
-  function node(name, attributes, parent) {
-    const element = document.createElementNS(NS, name);
-    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
-    if (parent) parent.appendChild(element);
-    return element;
-  }
-
-  // Multipolar neuron: irregular soma, several tapering branched dendrites, one
-  // axon leaving a distinct hillock.
-  function drawNeuron(parent, options) {
-    const rng = seeded(options.seed);
-    const group = node("g", {}, parent);
-    const dendritePaths = [];
-    options.dendriteAngles.forEach(angle => {
-      const start = [
-        options.cx + Math.cos(angle) * options.radius * 0.85,
-        options.cy + Math.sin(angle) * options.radius * 0.8
-      ];
-      dendriteTree(start[0], start[1], angle, options.dendriteLength * (0.8 + rng() * 0.45), options.radius * 0.34, 2, rng, dendritePaths);
-    });
-    dendritePaths.forEach(d => node("path", { d, fill: options.fill, stroke: options.stroke, "stroke-width": 1.1, "stroke-linejoin": "round" }, group));
-
-    node("path", {
-      d: somaPath(options.cx, options.cy, options.radius, options.dendriteAngles.concat([options.axonAngle]), seeded(options.seed + 7)),
-      fill: options.fill,
-      stroke: options.stroke,
-      "stroke-width": 2.2
-    }, group);
-    node("ellipse", { cx: options.cx + options.radius * 0.05, cy: options.cy, rx: options.radius * 0.42, ry: options.radius * 0.36, fill: "var(--demo-paper)", stroke: options.stroke, "stroke-width": 1.4 }, group);
-    node("circle", { cx: options.cx + options.radius * 0.12, cy: options.cy + options.radius * 0.05, r: options.radius * 0.13, fill: options.stroke, opacity: .55 }, group);
-    return group;
-  }
-
+  const { node, drawNeuron } = DemoDrawing;
   drawNeuron(document.getElementById('firstNeuron'), {seed:11,cx:130,cy:108,radius:28,dendriteAngles:[-2.8,-2.1,-1.35,-.5,2.5],axonAngle:.6,dendriteLength:32,fill:'var(--demo-input-soft)',stroke:'var(--demo-input)'});
   const biologicalReceiver = drawNeuron(document.getElementById('secondNeuron'), {seed:29,cx:220,cy:500,radius:34,dendriteAngles:[-2.6,-1.95,-.55,2.5,1.6],axonAngle:.35,dendriteLength:40,fill:'var(--demo-neuron-soft)',stroke:'var(--demo-voltage)'});
   biologicalReceiver.querySelector('path:last-of-type').id = 'receivingCell';
   const canvas = document.getElementById("scope");
-  const context = canvas.getContext("2d");
   const speedSlider = document.getElementById("speed");
   const speedOut = document.getElementById("speedOut");
   const frequencySlider = document.getElementById("frequency");
@@ -512,9 +388,7 @@
   const receivingPath = document.getElementById("receivingPath");
   const diagram = document.getElementById("diagram");
   const steps = [...document.querySelectorAll(".step")];
-  const eventLayer = document.createElementNS(NS, "g");
-  eventLayer.setAttribute("aria-hidden", "true");
-  diagram.appendChild(eventLayer);
+  const eventLayer = node("g", { "aria-hidden": "true" }, diagram);
 
   const colours = {
     pre: DemoTheme.colour('input'),
@@ -550,7 +424,7 @@
   }
   function resizeCanvas() { diagramLayout(); drawGraphs(lastRenderedProgress); updateDiagram(lastRenderedProgress,lastDiagramStep); }
   function synapseCircle(x,y,radius,fill) {
-    return compactDiagram?makeCircle(13+.85*x,.85*y,radius*.85,fill):makeCircle(x,y,radius,fill);
+    return compactDiagram?drawCircle(13+.85*x,.85*y,radius*.85,fill):drawCircle(x,y,radius,fill);
   }
 
   function timeline() {
@@ -567,24 +441,12 @@
     return rise * Math.exp(-age / 1.65);
   }
 
-  function responseKey() {
-    const range = timeline();
-    return [
-      range.min,
-      range.max,
-      range.pulseTimes.join(","),
-      strengthSlider.value,
-      kindSelect.value
-    ].join("|");
-  }
-
   // A leaky integrate-and-fire receiver. Synaptic current charges the cell.
   // Voltage leaks towards rest. An output spike resets the voltage, so later
   // inputs must build it up again. This permits one output for every second
   // input and uneven output gaps without scripting a firing pattern.
   function responseTrace() {
-    const key = responseKey();
-    if (responseCache && responseCache.key === key) return responseCache;
+    if (responseCache) return responseCache;
 
     const range = timeline();
     const pulses = range.pulseTimes;
@@ -623,24 +485,17 @@
       }
     }
 
-    responseCache = { key, times, voltages, currents, inputs, spikeTimes, voltageMin:voltages.reduce((a,b)=>Math.min(a,b),0) };
+    responseCache = { times, voltages, currents, inputs, spikeTimes, voltageMin:voltages.reduce((a,b)=>Math.min(a,b),0) };
     return responseCache;
   }
 
   function receivingVoltageAt(t) {
-    const trace = responseTrace();
-    if (t <= trace.times[0]) return trace.voltages[0];
-    if (t >= trace.times.at(-1)) return trace.voltages.at(-1);
-    const step = trace.times[1] - trace.times[0];
-    const position = (t - trace.times[0]) / step;
-    const lower = Math.max(0, Math.min(trace.times.length - 2, Math.floor(position)));
-    const fraction = position - lower;
-    return trace.voltages[lower] * (1 - fraction) + trace.voltages[lower + 1] * fraction;
-  }
-
-  function findSpikeTimes() {
-    if (kindSelect.value !== "exc") return null;
-    return responseTrace().spikeTimes;
+    const { times, voltages } = responseTrace();
+    if (t <= times[0]) return voltages[0];
+    if (t >= times.at(-1)) return voltages.at(-1);
+    const position = (t - times[0]) / (times[1] - times[0]);
+    const lower = Math.min(times.length - 2, Math.floor(position)), fraction = position - lower;
+    return voltages[lower] * (1 - fraction) + voltages[lower + 1] * fraction;
   }
 
   function drawGraphs(progress) {
@@ -654,46 +509,34 @@
     ], times, range.min + progress * (range.max-range.min));
   }
 
-  function animationState(progress) {
-    const range = timeline();
-    const biologicalTime = range.min + progress * (range.max - range.min);
-    let latestPulse = range.pulseTimes[0];
-    let upcomingPulse = null;
-    range.pulseTimes.forEach(pulseTime => {
-      if (pulseTime <= biologicalTime) latestPulse = pulseTime;
-      if (upcomingPulse === null && pulseTime > biologicalTime) upcomingPulse = pulseTime;
-    });
+  function eventAge(biologicalTime) {
+    const { pulseTimes } = timeline();
+    const latest = pulseTimes.filter(pulseTime => pulseTime <= biologicalTime).at(-1) ?? pulseTimes[0];
+    const upcoming = pulseTimes.find(pulseTime => pulseTime > biologicalTime);
 
     // Show the incoming dot during the final millisecond before a pulse reaches
     // the terminal. After arrival, every diagram stage uses the same age as the
     // waveform calculation.
-    const showApproachingPulse = upcomingPulse !== null && upcomingPulse - biologicalTime <= 1;
-    const eventPulse = showApproachingPulse ? upcomingPulse : latestPulse;
-    const eventAge = biologicalTime - eventPulse;
-
-    return {
-      biologicalTime,
-      eventAge
-    };
+    return biologicalTime - (upcoming - biologicalTime <= 1 ? upcoming : latest);
   }
 
   function updateDiagram(progress, forcedStep = null) {
     lastDiagramStep=forcedStep;
-    const state = animationState(progress);
-    const age = state.eventAge;
+    const range = timeline(), biologicalTime = range.min + progress * (range.max - range.min);
+    const age = eventAge(biologicalTime);
 
-    renderAllActiveEvents(state.biologicalTime);
+    renderAllActiveEvents(biologicalTime);
 
     // The receiving cell reflects the combined response from every pulse.
     // A newly added incoming pulse must not erase voltage left by earlier ones.
     const inhibitory = kindSelect.value === "inh";
-    const voltage = receivingVoltageAt(state.biologicalTime);
+    const voltage = receivingVoltageAt(biologicalTime);
     const intensity=Math.max(0,Math.min(1,Math.abs(voltage)/firingLevel));
     const target=inhibitory?'device':'voltage';
     receivingCell.setAttribute('fill',`color-mix(in oklch, var(--demo-neuron-soft) ${100-intensity*50}%, var(--demo-${target}))`);
     receivingCell.setAttribute('stroke-width',2.2+intensity*1.8);
 
-    const outputActive = (findSpikeTimes() || []).some(t => state.biologicalTime >= t && state.biologicalTime < t+2);
+    const outputActive = responseTrace().spikeTimes.some(t => biologicalTime >= t && biologicalTime < t+2);
     const activeStep = forcedStep ?? (outputActive ? 5 : age < 0 ? 1 :
       age < 0.35 ? 2 :
       age < 0.8 ? 3 :
@@ -710,27 +553,26 @@
 
   function renderAllActiveEvents(biologicalTime) {
     eventLayer.replaceChildren();
-    const fragment = document.createDocumentFragment();
 
     timeline().pulseTimes.forEach(pulseTime => {
       const age = biologicalTime - pulseTime;
 
       if (age >= -1 && age < 0) {
         const point = prePath.getPointAtLength(prePath.getTotalLength() * (age + 1));
-        fragment.appendChild(makeCircle(point.x, point.y, 8, colours.spike));
+        drawCircle(point.x, point.y, 8, colours.spike);
       }
 
       if (age >= 0 && age < 0.35) {
         const local = age / 0.35;
         [190, 210, 230, 250].forEach((x, index) => {
-          fragment.appendChild(synapseCircle(x, 298 + local * 30 + (index % 2) * 2, 5, colours.pre));
+          synapseCircle(x, 298 + local * 30 + (index % 2) * 2, 5, colours.pre);
         });
       }
 
       if (age >= 0.35 && age < 0.8) {
         const local = (age - 0.35) / 0.45;
         [191, 220, 249].forEach(x => {
-          fragment.appendChild(synapseCircle(x, 320 + local * 38, 4, colours.synapse));
+          synapseCircle(x, 320 + local * 38, 4, colours.synapse);
         });
       }
 
@@ -739,32 +581,26 @@
       if (age >= 0.8 && age < 1.5) {
         const local = (age - 0.8) / 0.7;
         const point = receivingPath.getPointAtLength(receivingPath.getTotalLength() * local);
-        fragment.appendChild(makeCircle(point.x, point.y, 6, colours.voltage));
+        drawCircle(point.x, point.y, 6, colours.voltage);
       }
     });
 
-    (findSpikeTimes() || []).forEach(spikeTime => {
+    responseTrace().spikeTimes.forEach(spikeTime => {
       const age = biologicalTime - spikeTime;
       if (age < 0 || age >= 2) return;
       const point = postPath.getPointAtLength(postPath.getTotalLength() * (age / 2));
-      fragment.appendChild(makeCircle(point.x, point.y, 8, colours.spike));
+      drawCircle(point.x, point.y, 8, colours.spike);
     });
 
-    eventLayer.appendChild(fragment);
   }
 
-  function makeCircle(cx, cy, radius, fill) {
-    const circle = document.createElementNS(NS, "circle");
-    circle.setAttribute("cx", cx.toFixed(1));
-    circle.setAttribute("cy", cy.toFixed(1));
-    circle.setAttribute("r", radius);
-    circle.setAttribute("fill", fill);
-    return circle;
+  function drawCircle(cx, cy, radius, fill) {
+    node("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: radius, fill }, eventLayer);
   }
 
   function updateStatus(step, pulseFired) {
     const inhibitory = kindSelect.value === 'inh';
-    const latestOutput=(findSpikeTimes()||[]).filter(t=>t<=lastBiologicalTime).at(-1);
+    const latestOutput=responseTrace().spikeTimes.filter(t=>t<=lastBiologicalTime).at(-1);
     const refractory=latestOutput!==undefined&&lastBiologicalTime-latestOutput<18;
     const messages = {
       1:'The input spike travels along the axon.',
@@ -777,13 +613,10 @@
     if(status.textContent !== text) status.textContent = text;
   }
 
-  function completionText() { const inputs=timeline().pulseTimes.length, outputs=(findSpikeTimes()||[]).length; return `${inputs} input${inputs===1?'':'s'} produced ${outputs} output spike${outputs===1?'':'s'}.`; }
+  function completionText() { const inputs=timeline().pulseTimes.length, outputs=responseTrace().spikeTimes.length; return `${inputs} input${inputs===1?'':'s'} produced ${outputs} output spike${outputs===1?'':'s'}.`; }
   function clockMap() {
     const response = responseTrace(), range = timeline();
-    if(!response.clockMap) response.clockMap = DemoClockMap({
-      start:range.min,end:range.max
-    });
-    return response.clockMap;
+    return response.clockMap ??= DemoClockMap({ start: range.min, end: range.max });
   }
   function renderTime(time, step = null) {
     const range = timeline();
@@ -797,7 +630,7 @@
   }
   function resetScenario() {
     stopScenario(); manualStep=0; playbackFraction=0; responseCache=null;
-    nextStepScenario.textContent='Next step'; renderTime(timeline().min);
+    renderTime(timeline().min);
     status.textContent='Press Play to send the first input.';
   }
   function selectScenario(next) {
@@ -829,7 +662,7 @@
     animationFrame=requestAnimationFrame(animate);
   }
   function manualStepWindow(step) {
-    const output=(findSpikeTimes()||[])[0];
+    const output=responseTrace().spikeTimes[0];
     if(step===5&&output!==undefined)return[output-.4,output+2.2];
     if(step===4&&output!==undefined&&output<3.8){const end=output-.02;return[Math.min(.8,end/2),end];}
     return {1:[-.9,-.05],2:[0,.34],3:[.35,.79],4:[.8,3.8],5:[4,8]}[step];
@@ -858,7 +691,6 @@
 
 })();
 </script>
-
 
 <script src="../mobile-demo.js?v=20261225-tidy"></script>
 <script type="module" src="/js/analytics/tracker.js"></script>

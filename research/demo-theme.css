@@ -95,25 +95,19 @@
   --line: var(--demo-line);
   --pre: var(--demo-input);
   --elec: var(--demo-input);
-  --electrical: var(--demo-input);
   --input: var(--demo-input);
   --dev: var(--demo-device);
-  --memristor: var(--demo-device);
   --fan: var(--demo-device);
   --synapse: var(--demo-current);
   --data: var(--demo-current);
   --target: var(--demo-current);
   --bio: var(--demo-voltage);
-  --biology: var(--demo-voltage);
   --voltage: var(--demo-voltage);
   --tm: var(--demo-voltage);
   --spike: var(--demo-spike);
   --threshold: var(--demo-threshold);
   --exp2: var(--demo-exp2);
   --bohao: var(--demo-bohao);
-  --memristor-deep: var(--demo-bohao);
-  --cursor: var(--demo-muted);
-  --wash: var(--demo-accent-soft);
 }
 body.demo-mobile { background: var(--demo-background); color: var(--demo-ink); }
 .demo-mobile .demo-sequence { background: var(--demo-paper); color: var(--demo-ink); border-color: var(--demo-line); backdrop-filter: none; }

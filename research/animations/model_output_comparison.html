@@ -177,7 +177,7 @@
     }
   </style>
   <link rel="stylesheet" href="../mobile-demo.css?v=20261225-tidy">
-  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20260910-landscape4"></script>
+  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20261226-neurons"></script>
 </head>
 <body data-demo="comparison">
 <nav class="demo-sequence" aria-label="Demo sequence">
@@ -254,7 +254,6 @@
   "use strict";
 
   const canvas = document.getElementById("scope");
-  const context = canvas.getContext("2d");
   const playButton = document.getElementById("play");
   const pauseButton = document.getElementById("pause");
   const replayButton = document.getElementById("replay");
@@ -271,22 +270,13 @@
     if (value) value.textContent = `${score.overall_score.toFixed(1)} / 100`;
   }
 
-  if (!context || !platformData?.protocols) {
-    status.innerHTML = "The stored waveforms could not load.";
+  if (!platformData) {
+    status.textContent = "The stored waveforms could not load.";
     [playButton, pauseButton, replayButton, speed, pattern].forEach(control => { control.disabled = true; });
     return;
   }
 
   const styles = getComputedStyle(document.documentElement);
-  const cssColour = name => styles.getPropertyValue(name).trim();
-  const colours = {
-    input: cssColour("--input"),
-    target: cssColour("--target"),
-    tm: cssColour("--tm"),
-    exp2: cssColour("--exp2"),
-    fan: cssColour("--fan"),
-    bohao: cssColour("--bohao")
-  };
 
   const patterns = platformData.protocols;
   const requestedProtocol = new URLSearchParams(location.search).get('protocol');
@@ -300,13 +290,13 @@
   const normalizedTraces = new WeakMap();
 
   const laneDefinitions = [
-    { key: "input", title: "Input voltage", note: "stored Version 2 input", colour: colours.input },
-    { key: "target", title: "Synaptic conductance target", note: "synthetic conductance target", colour: colours.target },
-    { key: "tm", title: "Tsodyks–Markram · software", note: "history-dependent reference model", colour: colours.tm },
-    { key: "exp2", title: "Exp2Syn · software", note: "double-exponential software model", colour: colours.exp2 },
-    { key: "fan", title: "Fan memristor model", note: "registered 1.15 ms delay", colour: colours.fan },
-    { key: "bohao", title: "Bohao memristor model", note: "V2-calibrated + 0.50 ms delay", colour: colours.bohao }
-  ];
+    { key: "input", title: "Input voltage" },
+    { key: "target", title: "Synaptic conductance target" },
+    { key: "tm", title: "Tsodyks–Markram · software" },
+    { key: "exp2", title: "Exp2Syn · software" },
+    { key: "fan", title: "Fan memristor model" },
+    { key: "bohao", title: "Bohao memristor model" }
+  ].map(lane => ({ ...lane, colour: styles.getPropertyValue(`--${lane.key}`).trim() }));
 
   const initialProgress = 0.34;
   const maximumViewMs = 220;
@@ -337,11 +327,6 @@
   }
 
   function resizeCanvas() {
-    const rect = canvas.getBoundingClientRect();
-    const ratio = Math.max(1, window.devicePixelRatio || 1);
-    canvas.width = Math.round(rect.width * ratio);
-    canvas.height = Math.round(rect.height * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
     draw(progress);
   }
 
@@ -415,7 +400,7 @@
 
   function start(reset = false) {
     cancelAnimationFrame(animationFrame);
-    if (reset || progress >= 1) progress = 0;
+    if (reset) progress = 0;
     if (reducedMotion.matches) {
       finish();
       return;
@@ -441,8 +426,7 @@
   pauseButton.addEventListener("click", () => {
     if (!running) return;
     if (paused) {
-      const pausedDuration = performance.now() - pausedAt;
-      startTime += pausedDuration;
+      startTime += performance.now() - pausedAt;
       paused = false;
       pauseButton.textContent = "Pause";
       playButton.textContent = "Pause";
@@ -464,7 +448,7 @@
     const priorDuration = duration(previousSpeed);
     if (running) progress = Math.max(0, Math.min(1, (clock - startTime) / priorDuration));
     previousSpeed = Number(speed.value);
-    speedOut.value = `${Number(speed.value).toFixed(2).replace(/\.00$/, "").replace(/0$/, "")}×`;
+    speedOut.value = `${Number(speed.value)}×`;
     if (running) startTime = clock - progress * duration();
   });
 
@@ -494,7 +478,7 @@
     resizeFrame = requestAnimationFrame(resizeCanvas);
   });
 
-  reducedMotion.addEventListener?.("change", event => {
+  reducedMotion.addEventListener("change", event => {
     if (event.matches) finish();
   });
 

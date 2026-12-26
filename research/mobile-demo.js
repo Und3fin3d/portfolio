@@ -4,7 +4,7 @@
 
   const configurations = {
     biology: {
-      watch: ".anatomy", graph: ".scope", guide: [".steps"],
+      watch: ".anatomy", graph: ".scope", guide: ".steps",
       playback: ["#playScenario", "#nextStepScenario", "#restartScenario"],
     },
     memristor: {
@@ -16,22 +16,18 @@
       playback: ["#replay", "#nextStep", "#restart"],
     },
     comparison: {
-      graph: ".scope-wrap", guide: [".benchmark"],
+      graph: ".scope-wrap", guide: ".benchmark",
       playback: ["#play", "#pause", "#replay"],
       graphNote: "Each trace is scaled to its own peak to compare shape and timing.",
     }
   };
   const config = configurations[document.body.dataset.demo];
-  if (!config) return;
 
   const source = document.querySelector("main");
 
   function mount() {
     const status = source.querySelector("#status");
-    const move = (element, parent) => {
-      if (!element) return;
-      parent.append(element);
-    };
+    const modelChoice = source.querySelector(".phone-model-choice");
     const make = (tag, className, text) => {
       const element = document.createElement(tag);
       element.className = className;
@@ -41,7 +37,7 @@
 
     const reader = make("main", "phone-reader");
     const header = make("header", "phone-heading");
-    move(source.querySelector("h1"), header);
+    header.append(source.querySelector("h1"));
 
     const tabs = make("div", "phone-tabs");
     tabs.setAttribute("role", "tablist");
@@ -123,27 +119,24 @@
           element.id ||= `animation-${id}`;
           button.setAttribute("aria-controls", element.id);
           button.addEventListener("click", () => {
-            scenes.forEach(item => {
-              const active = item.button === button;
-              item.button.setAttribute("aria-pressed", String(active));
-              item.element.classList.toggle("is-active", active);
-              item.element.inert = !active;
-              item.element.setAttribute("aria-hidden", String(!active));
-            });
+            showScene(button);
             window.dispatchEvent(new Event("resize"));
           });
-          button.setAttribute("aria-pressed", String(id === "device"));
-          element.classList.toggle("is-active", id === "device");
-          element.inert = id !== "device";
-          element.setAttribute("aria-hidden", String(id !== "device"));
           switcher.append(button);
-          move(element, scene);
+          scene.append(element);
           return { button, element };
         });
-      } else move(source.querySelector(config.watch), watch);
+        const showScene = chosen => scenes.forEach(({ button, element }) => {
+          const active = button === chosen;
+          button.setAttribute("aria-pressed", String(active));
+          element.classList.toggle("is-active", active);
+          element.inert = !active;
+          element.setAttribute("aria-hidden", String(!active));
+        });
+        showScene(scenes[0].button);
+      } else watch.append(source.querySelector(config.watch));
     }
     const graph = panels.get("graph");
-    move(source.querySelector(".phone-model-choice"), graph);
     if (document.body.dataset.demo === "memristor") {
       const pairs = make("div", "phone-trace-switch");
       pairs.setAttribute("role", "group");
@@ -164,7 +157,7 @@
     }
     if(config.graphNote) graph.append(make("p", "phone-graph-note", config.graphNote));
     const graphContent = source.querySelector(config.graph);
-    move(graphContent, graph);
+    graph.append(graphContent);
     const wide = matchMedia("(min-width: 960px)");
     const landscape = matchMedia("(max-width: 959px) and (max-height: 500px) and (orientation: landscape)");
     const liveGraph = config.watch ? make("div", "demo-live-graph") : null;
@@ -181,20 +174,20 @@
     const dock = make("div", "phone-playback");
     dock.setAttribute("role", "group");
     dock.setAttribute("aria-label", "Playback controls");
-    config.playback.forEach(selector => move(document.querySelector(selector), dock));
+    dock.append(...config.playback.map(selector => source.querySelector(selector)));
 
     const speed = make("div", "phone-speed");
-    move(source.querySelector("#speed")?.closest("label"), speed);
+    speed.append(source.querySelector("#speed").closest("label"));
 
     const settings = panels.get("settings");
     settings.append(make("h2", "", "Input settings"));
     const controls = source.querySelector(".controls");
-    move(controls, settings);
+    settings.append(controls);
 
     const guide = panels.get("guide");
-    config.guide.forEach(selector => move(source.querySelector(selector), guide));
+    guide.append(source.querySelector(config.guide));
     const caption = make("div", "phone-caption");
-    move(status, caption);
+    caption.append(status);
     reader.append(header, tabs, stage, caption, speed, dock);
     source.after(reader);
     source.hidden = true;
@@ -209,12 +202,11 @@
       } else {
         stage.append(guide, settings);
       }
-      if (document.body.dataset.demo === "comparison") {
-        const choice = reader.querySelector(".phone-model-choice");
-        choice.hidden = false;
-        if (wide.matches) controls.append(choice);
-        else if (landscape.matches) caption.before(choice);
-        else graph.prepend(choice);
+      if (modelChoice) {
+        modelChoice.hidden = false;
+        if (wide.matches) controls.append(modelChoice);
+        else if (landscape.matches) caption.before(modelChoice);
+        else graph.prepend(modelChoice);
       }
       views.forEach(([id, title]) => {
         const panel = panels.get(id);
