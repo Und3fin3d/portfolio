@@ -191,7 +191,7 @@ class OrrerySurfaces {
   async loadFlares() {
     if (!this.flaresWanted) return;
     try {
-      const { SolarFlares } = await import("./solar-flares.js?v=20261226-webgl");
+      const { SolarFlares } = await import("./solar-flares.js?v=20261226-flares");
       this.flares = await SolarFlares.create(this.regions, this.sunColour, this.sunPreserveColour, new CanvasFit());
     } catch (error) {
       console.error("Solar flares could not load. Keeping the Sun surface.", error);
