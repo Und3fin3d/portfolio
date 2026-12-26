@@ -8,6 +8,7 @@ export. It does not change the research inputs, models, or benchmark scores.
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -23,6 +24,7 @@ MODEL_RUNS = {
     "fan": ("Fan", "Fan reconstruction + calibrated delay"),
     "bohao": ("Bohao PPF", "Bohao PPF, V2-calibrated parameters + calibrated delay"),
 }
+LANE_DIGITS = {"time_ms": 3, "events_ms": 3, "input": 5, "target": 5, **dict.fromkeys(MODEL_RUNS, 5)}
 
 
 def main():
@@ -102,7 +104,23 @@ def main():
 
 
 def write_export(document, output):
-    output.write_text("// Research model outputs and scores; see ../export_comparison_input.py.\nwindow.MODEL_OUTPUT_COMPARISON_DATA=" + json.dumps(document, separators=(",", ":"), ensure_ascii=True) + ";\n")
+    header = "// Research model outputs and scores; see ../export_comparison_input.py.\nwindow.MODEL_OUTPUT_COMPARISON_DATA="
+    output.write_text(header + json.dumps(document, separators=(",", ":"), ensure_ascii=True) + ";\n")
+    protocols = {name: compact_protocol(protocol) for name, protocol in document["protocols"].items() if name != PROTOCOL}
+    output.with_name(f"model_output_comparison_{BLUM_PROTOCOL}.json").write_text(json.dumps(protocols.pop(BLUM_PROTOCOL), separators=(",", ":")))
+    output.with_name("model_output_comparison_compact.js").write_text(header + json.dumps({**document, "protocols": protocols}, separators=(",", ":")) + ";\n")
+
+
+def compact_protocol(protocol):
+    return {key: compact_lane(values, LANE_DIGITS[key]) if key in LANE_DIGITS else values for key, values in protocol.items()}
+
+
+def compact_lane(values, digits):
+    scale = 10 ** digits
+    units = [round(value * scale) for value in values]
+    assert all(unit / scale == value for unit, value in zip(units, values))
+    return {"scale": scale, "steps": [unit - previous for previous, unit in zip([0] + units, units)],
+        "negative_zeros": [i for i, value in enumerate(values) if value == 0 and math.copysign(1, value) < 0]}
 
 
 def export_scores(ds, model_root):
