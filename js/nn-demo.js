@@ -3,15 +3,14 @@
    Weights are base64 little-endian float32, row-major. */
 // @ts-check
 (() => {
-  const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("nn-canvas"));
-  if (!canvas) return;
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("nn-canvas"));
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d", { willReadFrequently: true }));
   const hint = /** @type {HTMLElement} */ (document.getElementById("nn-hint"));
   const guessEl = /** @type {HTMLElement} */ (document.getElementById("nn-guess"));
   const confEl = /** @type {HTMLElement} */ (document.getElementById("nn-conf"));
   const barsEl = /** @type {HTMLElement} */ (document.getElementById("nn-bars"));
 
-  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#22283f";
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
 
   /* ---- crisp canvas at device pixel ratio ---- */
   const SIZE = 280;
@@ -59,33 +58,28 @@
     })
     .catch(() => { hint.textContent = "could not load network weights"; });
 
-  /** @param {Layer} w  @param {Float32Array} x  @param {Layer} b  @param {Float32Array} out */
-  const matvec = (w, x, b, out) => {
-    const [rows, cols] = w.shape;
-    const wd = w.data, bd = b.data;
-    for (let r = 0; r < rows; r++) {
-      let s = bd[r];
-      const off = r * cols;
-      for (let c = 0; c < cols; c++) s += wd[off + c] * x[c];
-      out[r] = s;
-    }
-  };
+  /** @param {Layer} w  @param {Float32Array} x  @param {Layer} b */
+  const matvec = (w, x, b) => b.data.map((bias, r) => {
+    const cols = w.shape[1];
+    let s = bias;
+    for (let c = 0; c < cols; c++) s += w.data[r * cols + c] * x[c];
+    return s;
+  });
   /** @param {Float32Array} v */
-  const relu = v => { for (let i = 0; i < v.length; i++) if (v[i] < 0) v[i] = 0; };
+  const relu = v => v.map(z => Math.max(0, z));
+  /** @param {Float32Array} v */
+  const softmax = v => {
+    const m = Math.max(...v), exps = v.map(z => Math.exp(z - m));
+    const sum = exps.reduce((a, b) => a + b);
+    return exps.map(e => e / sum);
+  };
 
   /** @param {Float32Array} x */
   const forward = x => {
     const n = /** @type {Record<string, Layer>} */ (net);
-    const a1 = new Float32Array(20), a2 = new Float32Array(10), a3 = new Float32Array(10);
-    matvec(n.w1, x, n.b1, a1); relu(a1);
-    matvec(n.w2, a1, n.b2, a2); relu(a2);
-    matvec(n.w3, a2, n.b3, a3);
-    let m = -Infinity;
-    for (const v of a3) m = Math.max(m, v);
-    let sum = 0;
-    for (let i = 0; i < 10; i++) { a3[i] = Math.exp(a3[i] - m); sum += a3[i]; }
-    for (let i = 0; i < 10; i++) a3[i] /= sum;
-    return a3;
+    const a1 = relu(matvec(n.w1, x, n.b1));
+    const a2 = relu(matvec(n.w2, a1, n.b2));
+    return softmax(matvec(n.w3, a2, n.b3));
   };
 
   /* ---- MNIST-style preprocessing: crop, fit to 20px, centre by mass ---- */
@@ -141,8 +135,7 @@
     const x = preprocess();
     if (!x) return;
     const probs = forward(x);
-    let best = 0;
-    for (let i = 1; i < 10; i++) if (probs[i] > probs[best]) best = i;
+    const best = probs.indexOf(Math.max(...probs));
     guessEl.textContent = String(best);
     confEl.textContent = `p = ${(probs[best] * 100).toFixed(1)}%`;
     bars.forEach((b, i) => {
@@ -159,34 +152,25 @@
     bars.forEach(b => { b.fill.style.transform = "scaleX(0)"; b.pct.textContent = "–"; b.li.classList.remove("is-top"); });
   };
 
-  const drawStarterDigit = async () => {
-    const response = await fetch("firstdraw.json");
-    if (!response.ok) throw new Error(String(response.status));
-
-    const [first, ...points] = await response.json();
-    if (!first) return;
-
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    clearPrediction();
-    hasStarterDigit = true;
-    ctx.beginPath();
-    ctx.moveTo(first.x, first.y);
-
-    for (const point of points) {
-      ctx.lineTo(point.x, point.y);
-    }
-
-    ctx.stroke();
-
-    predict();
-    hint.textContent = "sample digit: draw to replace it";
-  };
-
   const reset = () => {
     ctx.clearRect(0, 0, SIZE, SIZE);
     hasStarterDigit = false;
     clearPrediction();
     hint.textContent = "draw a digit";
+  };
+
+  const drawStarterDigit = async () => {
+    const response = await fetch("firstdraw.json");
+    if (!response.ok) throw new Error(String(response.status));
+
+    const points = await response.json();
+    reset();
+    hasStarterDigit = true;
+    ctx.beginPath();
+    for (const { x, y } of points) ctx.lineTo(x, y);
+    ctx.stroke();
+    predict();
+    hint.textContent = "sample digit: draw to replace it";
   };
 
   drawStarterDigit().catch(() => { hint.textContent = "could not load the sample digit"; });

@@ -9,8 +9,7 @@
    verbatim from the original engine. */
 // @ts-check
 (() => {
-  const boardEl = document.getElementById("chess-board");
-  if (!boardEl) return;
+  const boardEl = /** @type {HTMLElement} */ (document.getElementById("chess-board"));
 
   /** @typedef {{ f: number, t: number, type: number }} Move */
   /** @typedef {{ capType: number, capSq: number, oldEp: number, promo: boolean, wasUnmoved: boolean, capUnmoved: boolean, oldHash: number }} Undo */
@@ -578,8 +577,6 @@
     resetTables();
     const t0 = performance.now();
     let bestScore = 0, depthDone = 0;
-    /** @type {Move | null} */
-    let best = null;
     /** @type {Move[]} */
     let bestPv = [];
     for (let depth = 1; depth <= 30 && !aborted; depth++) {
@@ -587,22 +584,17 @@
       const pv = [];
       const score = negamax(depth, -Infinity, Infinity, color, 0, pv);
       if (!aborted && pv.length) {
-        best = pv[0]; bestScore = score; bestPv = [...pv]; depthDone = depth;
+        bestScore = score; bestPv = pv; depthDone = depth;
         if (Math.abs(score) > MATE - 100) break;
       }
     }
-    return { move: best, score: bestScore, depth: depthDone, nodes, ms: performance.now() - t0, pv: bestPv };
+    return { move: bestPv[0], score: bestScore, depth: depthDone, nodes, ms: performance.now() - t0, pv: bestPv };
   };
 
   /* ---------- UI ---------- */
   const statusEl = /** @type {HTMLElement} */ (document.getElementById("chess-status"));
-  const readout = {
-    depth: /** @type {HTMLElement} */ (document.getElementById("ce-depth")),
-    nodes: /** @type {HTMLElement} */ (document.getElementById("ce-nodes")),
-    time: /** @type {HTMLElement} */ (document.getElementById("ce-time")),
-    eval: /** @type {HTMLElement} */ (document.getElementById("ce-eval")),
-    line: /** @type {HTMLElement} */ (document.getElementById("ce-line")),
-  };
+  /** @type {Record<string, HTMLElement>} */
+  const readout = Object.fromEntries(["depth", "nodes", "time", "eval", "line"].map(name => [name, document.getElementById("ce-" + name)]));
 
   const GLYPHS = [
     ["♟", "♙"], ["♞", "♘"], ["♝", "♗"], ["♜", "♖"], ["♛", "♕"], ["♚", "♔"], ["♜", "♖"],
@@ -661,6 +653,18 @@
   /** @param {string} txt */
   const setStatus = txt => { statusEl.textContent = txt; };
 
+  /** @param {Move} m  @param {number} color */
+  const play = (m, color) => {
+    history.push({ m, u: make(m, color), color });
+    lastMove = m;
+    turn = color ^ 1;
+  };
+  const takeBack = () => {
+    const { m, u, color } = /** @type {Played} */ (history.pop());
+    unmake(m, color, u);
+    return color;
+  };
+
   /** @param {number} color */
   const endCheck = color => {
     if (legalMoves(color).length === 0) {
@@ -679,10 +683,7 @@
     setTimeout(() => {
       const res = search(BLACK, 500);
       if (res.move) {
-        const u = make(res.move, BLACK);
-        history.push({ m: res.move, u, color: BLACK });
-        lastMove = res.move;
-        turn = WHITE;
+        play(res.move, BLACK);
         const whiteEval = -res.score / 100;
         readout.depth.textContent = String(res.depth);
         readout.nodes.textContent = res.nodes.toLocaleString("en-GB");
@@ -706,11 +707,8 @@
     const chosen = targets.find(m => m.t === sq);
     if (chosen) {
       document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Chess used" }));
-      const u = make(chosen, WHITE);
-      history.push({ m: chosen, u, color: WHITE });
-      lastMove = chosen;
+      play(chosen, WHITE);
       selected = -1; targets = [];
-      turn = BLACK;
       render();
       if (!endCheck(BLACK)) engineMove();
       return;
@@ -753,15 +751,10 @@
 
   /** @type {HTMLElement} */ (document.getElementById("chess-undo")).addEventListener("click", () => {
     if (thinking || history.length === 0) return;
-    let h = /** @type {Played} */ (history.pop());
-    unmake(h.m, h.color, h.u);
-    if (history.length && h.color === BLACK) {
-      h = /** @type {Played} */ (history.pop());
-      unmake(h.m, h.color, h.u);
-    }
+    if (takeBack() === BLACK && history.length) takeBack();
     turn = WHITE; gameOver = false;
     selected = -1; targets = [];
-    lastMove = history.length ? history[history.length - 1].m : null;
+    lastMove = history.at(-1)?.m ?? null;
     setStatus("Your move.");
     render();
   });

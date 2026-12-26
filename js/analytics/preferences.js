@@ -1,9 +1,11 @@
 export const stateKey = 'portfolio-journey';
 const preferenceKey = 'portfolio-analytics-off';
 
+export const browserOptOut = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
+
 export function optedOut() {
     try {
-        return localStorage.getItem(preferenceKey) === '1' || navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
+        return localStorage.getItem(preferenceKey) === '1' || browserOptOut();
     } catch {
         return true;
     }
