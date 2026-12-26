@@ -336,8 +336,8 @@
   function decodeProtocol(protocol) {
     for (const [key, lane] of Object.entries(protocol)) {
       if (!lane?.steps) continue;
-      let sum = 0;
-      protocol[key] = lane.steps.map(step => (sum += step) / lane.scale);
+      const sums = [0, 0, 0];
+      protocol[key] = lane.steps.map(step => sums.reduce((total, _, i) => sums[i] += total, step) / lane.scale);
       for (const i of lane.negative_zeros) protocol[key][i] = -0;
     }
     return protocol;

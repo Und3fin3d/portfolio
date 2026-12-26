@@ -119,7 +119,10 @@ def compact_lane(values, digits):
     scale = 10 ** digits
     units = [round(value * scale) for value in values]
     assert all(unit / scale == value for unit, value in zip(units, values))
-    return {"scale": scale, "steps": [unit - previous for previous, unit in zip([0] + units, units)],
+    steps = units
+    for _ in range(3):
+        steps = [step - previous for previous, step in zip([0] + steps, steps)]
+    return {"scale": scale, "steps": steps,
         "negative_zeros": [i for i, value in enumerate(values) if value == 0 and math.copysign(1, value) < 0]}
 
 
