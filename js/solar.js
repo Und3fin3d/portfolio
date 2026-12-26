@@ -532,7 +532,7 @@
   const chapterOfBody = body =>
     chapters.find(c => c.body === (body === 8 ? "sun" : EL[body].name.toLowerCase()));
 
-  let dragging = false, moved = 0, px0 = 0, py0 = 0, gestureActive = false, dragFrom = [0, 0];
+  let dragging = false, moved = 0, gestureActive = false, dragFrom = { x: 0, y: 0, spin: 0, lean: 0 };
   let pinch = { distance: 1, angle: 0, x: 0, y: 0 };
   /** @type {Map<number, { x: number, y: number }>} */
   const pointers = new Map();
@@ -556,15 +556,17 @@
       y: (a.y + b.y) / 2,
     };
   };
+  /** @param {{ x: number, y: number }} point */
+  const startDrag = ({ x, y }) => {
+    dragging = true;
+    dragFrom = { x, y, spin: spinTarget, lean: leanTarget };
+  };
   canvas.addEventListener("pointerdown", e => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
-      dragging = true;
-      dragFrom = [spinTarget, leanTarget];
+      startDrag(e);
       moved = 0;
       gestureActive = false;
-      px0 = e.clientX;
-      py0 = e.clientY;
     } else {
       pinch = pinchState();
       gestureActive = userSpun = true;
@@ -586,16 +588,15 @@
       return;
     }
     if (dragging) {
-      const dx = e.clientX - px0, dy = e.clientY - py0;
-      moved += Math.abs(dx) + Math.abs(dy);
+      const dx = e.clientX - dragFrom.x, dy = e.clientY - dragFrom.y;
+      const turn = e.pointerType === "touch" && Math.abs(dy) > Math.abs(dx) ? 0 : 0.006;
+      moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
       if (moved > 4) {
         userSpun = true;
-        spinTarget += dx * 0.006;
-        leanTarget += dy * 0.006;
+        spinTarget = dragFrom.spin + dx * turn;
+        leanTarget = dragFrom.lean + dy * turn;
         canvas.style.cursor = "grabbing";
       }
-      px0 = e.clientX;
-      py0 = e.clientY;
     } else {
       hover = nearest(e.clientX, e.clientY);
       canvas.style.cursor = hover >= 0 ? "pointer" : "grab";
@@ -605,10 +606,7 @@
   const endDrag = e => {
     if (!pointers.delete(e.pointerId)) return;
     if (pointers.size > 0) {
-      const remaining = pointers.values().next().value;
-      px0 = remaining.x;
-      py0 = remaining.y;
-      dragging = true;
+      startDrag(pointers.values().next().value);
       return;
     }
     dragging = false;
@@ -622,7 +620,7 @@
   };
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", e => {
-    if (dragging) [spinTarget, leanTarget] = dragFrom;
+    if (dragging) [spinTarget, leanTarget] = [dragFrom.spin, dragFrom.lean];
     pointers.delete(e.pointerId);
     if (!pointers.size) {
       dragging = false;
@@ -641,6 +639,7 @@
   }, { passive: false });
   canvas.addEventListener("gesturechange", e => {
     e.preventDefault();
+    if (pointers.size) return;
     setZoom(zoomTarget + Math.log(nativeScale / e.scale));
     spinTarget += (e.rotation - nativeRotation) * D2R;
     nativeScale = e.scale;
