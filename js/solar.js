@@ -63,6 +63,10 @@
   ];
   const IDX = Object.fromEntries(EL.map((p, i) => [p.name.toLowerCase(), i]));
 
+  ["load", "loadCustomSun", "loadPedro"].forEach(name => {
+    const load = OrrerySurfaces.prototype[name];
+    OrrerySurfaces.prototype[name] = function (...args) { return load.apply(this, args).finally(wake); };
+  });
   const surfaces = new OrrerySurfaces();
 
   let ringPixels = null;
@@ -497,7 +501,10 @@
     orbitSummary.textContent = s === 0 ? "Orbit paused" : `Orbit · ${activeButton?.textContent?.trim() || "running"}`;
   };
   setSpeed(speed);
-  speedBtns.forEach(b => b.addEventListener("click", () => setSpeed(speedOf(b))));
+  speedBtns.forEach(b => b.addEventListener("click", () => {
+    setSpeed(speedOf(b));
+    wake();
+  }));
   /** @type {HTMLElement} */ (document.getElementById("solar-today")).addEventListener("click", () => { simMs = Date.now(); });
 
   /** @param {Element} el */
@@ -540,6 +547,7 @@
   const setZoom = value => {
     const limit = Math.log(distOf("system")) - cam.zl;
     zoomTarget = Math.min(Math.max(0, limit), Math.max(chapters[zoomChapter]?.body === "sun" ? SUN_ZOOM_MIN : ZOOM_MIN, value));
+    wake();
   };
   const ZOOM_STEP = 0.28;
   Object.entries({ "solar-zoom-in": -ZOOM_STEP, "solar-zoom-out": ZOOM_STEP }).forEach(([id, step]) =>
@@ -819,7 +827,12 @@
 
   /* ---------- loop ---------- */
   let cSm = 0;
-  let prev = performance.now();
+  let prev = performance.now(), dt = 0, loop = "running", motion = "";
+  function wake() {
+    if (loop !== "asleep") return;
+    loop = "woken";
+    requestAnimationFrame(tick);
+  }
   let renderTime = 0, qualityFrames = 0;
   let qualityState = "";
   let lastFrame = "";
@@ -828,7 +841,7 @@
   const renderFrame = (T, c) => {
     const still = speed === 0 && surfaces.ready && !surfaces.detailProgram && frameKey(c) === lastFrame;
     stillFrames = still ? stillFrames + 1 : 0;
-    if (still && (surfaces.renderScale === 1 || stillFrames < 10)) return;
+    if (still && (surfaces.renderScale === 1 || stillFrames < 10)) return surfaces.renderScale === 1;
     if (still) [movingScale, surfaces.renderScale] = [surfaces.renderScale, 1];
     else if (movingScale) [surfaces.renderScale, movingScale] = [movingScale, 0];
     const start = performance.now();
@@ -847,6 +860,8 @@
     else if (renderTime < 12) surfaces.renderScale = Math.min(1, surfaces.renderScale + 0.05);
     qualityFrames = 0;
   };
+  const pending = () => frameKey(cSm) !== lastFrame || surfaces.clock < surfaces.detailAfter || surfaces.uploads.length > 0
+    || (surfaces.flaresRequested && !surfaces.flaresDone) || Object.values(surfaces.retryAfter).some(t => t > surfaces.clock);
   /** @type {Record<string, string>} */
   const navGroups = { chess: "digits", maze: "digits", experience: "projects" };
   /** @param {number} index */
@@ -868,7 +883,7 @@
   };
   /** @param {number} now */
   const tick = now => {
-    const dt = Math.max(0, Math.min(0.1, (now - prev) / 1000));
+    if (loop !== "woken") dt = Math.max(0, Math.min(0.1, (now - prev) / 1000));
     prev = now;
     simMs += dt * speed * 86400000;
     if (!reduced && speed !== 0) surfaces.time += dt;
@@ -903,16 +918,24 @@
 
     if (chapters[activeChapter].body === "system" && !userSpun && !dragging && !reduced) spinTarget += dt * 0.02;
 
-    renderFrame(T, cSm);
+    const unchanged = renderFrame(T, cSm);
     const planet = Math.round(cRaw);
     surfaces.updateTextures([planet, planet + 1, planet - 1].filter(k => chapters[k]).map(k => chapters[k].body));
-    requestAnimationFrame(tick);
+    const key = [spin, lean, zoomOffset, heading.over.value, heading.rise.value, ...wide].map(v => v.toFixed(12)).join();
+    loop = unchanged && key === motion && !pending() ? "asleep" : "running";
+    motion = key;
+    if (loop === "running") requestAnimationFrame(tick);
   };
 
   resize();
   window.addEventListener("resize", resize);
-  new ResizeObserver(recalcCenters).observe(document.body);
+  new ResizeObserver(() => { recalcCenters(); wake(); }).observe(document.body);
   window.addEventListener("scroll", () => { surfaces.detailAfter = performance.now() / 1000 + 0.18; }, { passive: true });
+  ["scroll", "resize", "load", "pageshow"].forEach(type => window.addEventListener(type, wake, { passive: true }));
+  ["pointermove", "pointercancel", "pointerleave", "gesturechange", "wheel"].forEach(type => canvas.addEventListener(type, wake, { passive: true }));
+  [backdrop, ringMap].forEach(image => image.addEventListener("load", wake));
+  const watchDpr = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => { wake(); watchDpr(); }, { once: true });
+  watchDpr();
   const settle = () => {
     cSm = chapterAt();
     cam = camFrom(cSm, centuries(simMs));
