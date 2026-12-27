@@ -248,7 +248,7 @@
 
 </main>
 
-<script src="model_output_comparison_data.js?v=20260910-scores"></script>
+<script src="model_output_comparison_compact.js?v=20261226-compact"></script>
 <script>
 (() => {
   "use strict";
@@ -279,10 +279,13 @@
   const styles = getComputedStyle(document.documentElement);
 
   const patterns = platformData.protocols;
+  Object.values(patterns).forEach(decodeProtocol);
+  const loads = {};
   const requestedProtocol = new URLSearchParams(location.search).get('protocol');
-  if (patterns[requestedProtocol] && [...pattern.options].some(option => option.value === requestedProtocol)) {
+  if ([...pattern.options].some(option => option.value === requestedProtocol)) {
     pattern.value = requestedProtocol;
   }
+  let shownPattern = patterns[pattern.value] ? pattern.value : pattern.options[0].value;
   const requestedModel = new URLSearchParams(location.search).get('model');
   if ([...modelChoice.options].some(option => option.value === requestedModel)) {
     modelChoice.value = requestedModel;
@@ -311,7 +314,7 @@
   const baseDuration = 6500;
 
   function selectedPattern() {
-    return patterns[pattern.value];
+    return patterns[pattern.value] || patterns[shownPattern];
   }
 
   function initialFraction() {
@@ -328,6 +331,26 @@
 
   function resizeCanvas() {
     draw(progress);
+  }
+
+  function decodeProtocol(protocol) {
+    for (const [key, lane] of Object.entries(protocol)) {
+      if (!lane?.steps) continue;
+      const sums = [0, 0, 0];
+      protocol[key] = lane.steps.map(step => sums.reduce((total, _, i) => sums[i] += total, step) / lane.scale);
+      for (const i of lane.negative_zeros) protocol[key][i] = -0;
+    }
+    return protocol;
+  }
+
+  function loadPattern(key) {
+    return loads[key] ||= fetch(`model_output_comparison_${key}.json?v=20261226-compact`)
+      .then(response => response.ok ? response.json() : Promise.reject(new Error(response.statusText)))
+      .then(data => { patterns[key] = decodeProtocol(data); }, error => { delete loads[key]; throw error; });
+  }
+
+  function preloadPatterns() {
+    for (const option of pattern.options) if (!patterns[option.value]) loadPattern(option.value).catch(() => {});
   }
 
   function normalizedTrace(values) {
@@ -452,17 +475,39 @@
     if (running) startTime = clock - progress * duration();
   });
 
-  pattern.addEventListener("change", () => {
+  function choosePattern(show = showPattern) {
+    const key = pattern.value;
     cancelAnimationFrame(animationFrame);
-    progress = initialFraction();
     running = false;
     paused = false;
     pauseButton.disabled = true;
     pauseButton.textContent = "Pause";
     playButton.textContent = "Play";
+    playButton.disabled = replayButton.disabled = !patterns[key];
+    if (!patterns[key]) {
+      status.textContent = 'Loading the spike pattern.';
+      loadPattern(key).then(() => { if (pattern.value === key) choosePattern(show); }, () => {
+        if (pattern.value !== key) return;
+        pattern.value = shownPattern;
+        pattern.dispatchEvent(new Event("change"));
+        status.textContent = 'The spike pattern could not load. Check the connection and choose it again.';
+      });
+      return;
+    }
+    shownPattern = key;
+    canvas.style.visibility = "";
+    show();
+  }
+
+  function showPattern() {
+    progress = initialFraction();
     draw(progress);
     status.textContent = 'The graphs show the selected input.';
-  });
+  }
+
+  pattern.addEventListener("change", () => choosePattern());
+  pattern.parentElement.addEventListener("pointerdown", preloadPatterns);
+  pattern.parentElement.addEventListener("focusin", preloadPatterns);
 
   function updateModelChoice() {
     document.body.dataset.compareAll = String(modelChoice.value === 'all');
@@ -482,12 +527,26 @@
     if (event.matches) finish();
   });
 
-  document.addEventListener('demo:preview', () => { progress=.68; draw(progress); updateStatus(); });
-  updateModelChoice();
-  if (reducedMotion.matches) {
-    progress = 1;
-    draw(progress);
-    updateStatus();
+  let previewed = false;
+  function showPreview() { previewed = true; progress=.68; draw(progress); updateStatus(); }
+  document.addEventListener('demo:preview', showPreview);
+  function showInitialView() {
+    progress = initialFraction();
+    updateModelChoice();
+    if (reducedMotion.matches) {
+      progress = 1;
+      draw(progress);
+      updateStatus();
+    }
+  }
+  showInitialView();
+  if (!patterns[pattern.value]) {
+    canvas.style.visibility = "hidden";
+    choosePattern(() => {
+      status.textContent = 'Press Play to begin.';
+      showInitialView();
+      if (previewed) showPreview();
+    });
   }
 })();
 </script>
