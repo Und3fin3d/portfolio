@@ -113,6 +113,11 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = ([ax, ay, az], [bx, by, bz]) => [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
 const unit = a => scale(a, 1 / Math.hypot(...a));
 const turn = (x, y, angle) => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+const join = (Type, parts) => {
+  const all = new Type(parts.length * parts[0].length);
+  parts.forEach((part, i) => all.set(part, i * part.length));
+  return all;
+};
 const toSurface = ([x, y, z], tilt, spin) => {
   const [north, up] = turn(y, z, tilt);
   return [...turn(x, north, spin), up];
@@ -165,15 +170,15 @@ export class SolarFlares {
     const gl = this.gl;
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.vertices), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, join(Float32Array, this.vertices), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(this.indices), gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, join(Uint32Array, this.indices), gl.STATIC_DRAW);
     for (const [name, size, start] of [["position", 3, 0], ["normal", 3, 3], ["uv", 2, 6], ["strand", 4, 8]]) {
       const at = gl.getAttribLocation(program, name);
       gl.enableVertexAttribArray(at);
       gl.vertexAttribPointer(at, size, gl.FLOAT, false, 48, start * 4);
     }
-    this.count = this.indices.length;
+    this.count = this.indices.length * this.indices[0].length;
     this.vertices = this.indices = null;
     this.uniforms = Object.fromEntries(["phase", "eruptRegion", "eruptAge", "sunColour", "sunPreserveColour", "anchors", "view", "window"].map(name => [name, gl.getUniformLocation(program, name)]));
     gl.uniform3fv(this.uniforms.sunColour, this.colour[0]);
@@ -217,17 +222,20 @@ export class SolarFlares {
   }
 
   addTube(path, side, radius, strand) {
-    const [segments, sides] = [64, 7], first = this.vertices.length / 12;
+    const [segments, sides] = [64, 7], first = this.vertices.length * (segments + 1) * (sides + 1), vertices = [], indices = [];
     for (let i = 0; i <= segments; i++) {
       const u = i / segments, t = u * Math.PI, centre = path(t), tangent = add(path(t + 0.001), path(t - 0.001), -1);
       const right = unit(cross(tangent, side)), up = unit(cross(right, tangent));
       for (let j = 0; j <= sides; j++) {
-        const angle = j / sides * 2 * Math.PI, out = add(scale(right, Math.cos(angle)), up, Math.sin(angle));
-        this.vertices.push(...add(centre, out, radius), ...out, u, j / sides, ...strand);
+        const angle = j / sides * 2 * Math.PI, c = Math.cos(angle), s = Math.sin(angle);
+        const ox = right[0] * c + up[0] * s, oy = right[1] * c + up[1] * s, oz = right[2] * c + up[2] * s;
+        vertices.push(centre[0] + ox * radius, centre[1] + oy * radius, centre[2] + oz * radius, ox, oy, oz, u, j / sides, ...strand);
         const here = first + i * (sides + 1) + j, back = here - sides - 1;
-        if (i && j) this.indices.push(back - 1, back, here - 1, here - 1, back, here);
+        if (i && j) indices.push(back - 1, back, here - 1, here - 1, back, here);
       }
     }
+    this.vertices.push(new Float32Array(vertices));
+    this.indices.push(new Uint32Array(indices));
   }
 
   erupt(dt, spin, sunRate, tilt, eye) {
