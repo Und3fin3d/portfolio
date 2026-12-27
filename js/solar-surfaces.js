@@ -77,6 +77,7 @@ class OrrerySurfaces {
     this.detailAfter = 0;
     this.revision = 0;
     this.renderScale = 1;
+    this.sunFraction = 0.3;
     this.maps = {};
     this.time = 0;
     this.days = 0;
@@ -176,13 +177,11 @@ class OrrerySurfaces {
     const next = this.uploads.findIndex(([name, image]) => idle || !this.maps[name] && image.width * image.height <= 1024 * 512);
     if (next >= 0) this.upload(...this.uploads.splice(next, 1)[0]);
     if (!this.upgrades || !idle || this.requested[this.detailRequest]) return;
-    const short = Math.min(innerWidth, innerHeight), scale = Math.min(devicePixelRatio || 1, 2);
-    const chapterRadius = 0.3 * short * scale;
-    const sunRadius = (innerWidth <= Math.min(780, innerHeight) ? 0.2 : Math.min(0.3, 0.2 * innerWidth / short)) * short * scale;
+    const chapterRadius = name => (name === "sun" ? this.sunFraction : 0.3) * Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
     const bodies = names[0] === "system" ? Object.keys(this.detailRadii) : names.filter(name => name !== "system");
     for (const [i, name] of bodies.entries()) {
       if (i && this.flaresRequested && !this.flaresDone) break;
-      const radius = names[0] === "system" || i === 0 ? this.detailRadii[name] || 0 : name === "sun" ? sunRadius : chapterRadius;
+      const radius = names[0] === "system" || i === 0 ? this.detailRadii[name] || 0 : chapterRadius(name);
       const detail = [name, ...this.layers[name] || []].find(map => this.want(map, radius));
       if (!detail) continue;
       this.detailRequest = detail;
