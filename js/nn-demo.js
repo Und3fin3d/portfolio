@@ -82,21 +82,28 @@
     return softmax(matvec(n.w3, a2, n.b3));
   };
 
-  /* ---- MNIST-style preprocessing: crop, fit to 20px, centre by mass ---- */
-  const preprocess = () => {
-    const full = ctx.getImageData(0, 0, SIZE * dpr, SIZE * dpr);
-    const fw = SIZE * dpr;
-    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
-    for (let y = 0; y < full.height; y += 2) {
-      for (let x = 0; x < fw; x += 2) {
-        if (full.data[(y * fw + x) * 4 + 3] > 20) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
+  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  /** @param {number} x0  @param {number} y0  @param {number} x1  @param {number} y1 */
+  const growInkBox = (x0, y0, x1, y1) => {
+    const pad = ctx.lineWidth / 2 + 2, fw = canvas.width;
+    const l = Math.max(0, Math.floor((Math.min(x0, x1) - pad) * dpr) & ~1), t = Math.max(0, Math.floor((Math.min(y0, y1) - pad) * dpr) & ~1);
+    const w = Math.min(fw, Math.ceil((Math.max(x0, x1) + pad) * dpr)) - l, h = Math.min(fw, Math.ceil((Math.max(y0, y1) + pad) * dpr)) - t;
+    if (w <= 0 || h <= 0) return;
+    const part = ctx.getImageData(l, t, w, h);
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        if (part.data[(y * w + x) * 4 + 3] > 20) {
+          if (l + x < minX) minX = l + x;
+          if (l + x > maxX) maxX = l + x;
+          if (t + y < minY) minY = t + y;
+          if (t + y > maxY) maxY = t + y;
         }
       }
     }
+  };
+
+  /* ---- MNIST-style preprocessing: crop, fit to 20px, centre by mass ---- */
+  const preprocess = () => {
     if (maxX < 0) return null;
 
     const bw = maxX - minX + 1, bh = maxY - minY + 1;
@@ -154,6 +161,7 @@
 
   const reset = () => {
     ctx.clearRect(0, 0, SIZE, SIZE);
+    minX = minY = Infinity; maxX = maxY = -1;
     hasStarterDigit = false;
     clearPrediction();
     hint.textContent = "draw a digit";
@@ -169,6 +177,7 @@
     ctx.beginPath();
     for (const { x, y } of points) ctx.lineTo(x, y);
     ctx.stroke();
+    growInkBox(0, 0, SIZE, SIZE);
     predict();
     hint.textContent = "sample digit: draw to replace it";
   };
@@ -199,6 +208,7 @@
     ctx.beginPath();
     ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.fill();
+    growInkBox(last.x, last.y, last.x, last.y);
     queuePredict();
   });
   canvas.addEventListener("pointermove", e => {
@@ -208,6 +218,7 @@
     ctx.moveTo(last.x, last.y);
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
+    growInkBox(last.x, last.y, p.x, p.y);
     last = p;
     queuePredict();
   });
