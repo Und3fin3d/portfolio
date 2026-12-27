@@ -19,10 +19,7 @@
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Literata:ital,opsz,wght@0,7..72,300..700;1,7..72,300..700&family=Azeret+Mono:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261016-merged">
+<link rel="stylesheet" href="styles.css?v=20261226-fonts">
 <link rel="preload" href="assets/space.jpg" as="image">
 <script type="application/ld+json">
 {
@@ -60,15 +57,15 @@
 <canvas id="solar-canvas" aria-label="A live 3D solar system. Planet positions are computed for today's date. Each section of this site lives on a planet; scroll to travel between them, drag to rotate, and pinch to zoom."></canvas>
 
 <header class="site-head">
-  <a class="site-head__name" href="#top" data-goto="#top">Will.</a>
+  <a class="site-head__name" href="#top">Will.</a>
   <details class="site-head__sections" open>
     <summary><span id="site-menu-current">Home</span><span class="site-head__menu-mark" aria-hidden="true">+</span></summary>
     <nav class="site-head__nav site-head__nav--home" id="site-navigation" aria-label="Sections">
-      <a href="#digits" data-label="Demos"><span>Demos</span></a>
-      <a href="#projects" data-label="Work"><span>Work</span></a>
-      <a href="#background" data-label="About"><span>About</span></a>
-      <a href="#research" data-label="Research"><span>Research</span></a>
-      <a href="#contact" data-label="Contact"><span>Contact</span></a>
+      <a href="#digits"><span>Demos</span></a>
+      <a href="#projects"><span>Work</span></a>
+      <a href="#background"><span>About</span></a>
+      <a href="#research"><span>Research</span></a>
+      <a href="#contact"><span>Contact</span></a>
       <a class="site-head__nav-external" href="blog/"><span>Blog</span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
     </nav>
   </details>
@@ -99,9 +96,9 @@
   <section class="chapter" id="digits" data-body="mercury" data-side="r">
     <div class="chapter__inner">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Draw a digit</h2>
-      <p class="chapter__lead reveal">I built this network from scratch in sixth form, using only NumPy for the matrix operations. It reaches 99% accuracy on the MNIST handwritten digits. Draw one in the box and the original trained weights will classify it.</p>
-      <figure class="demo reveal" id="fig-nn">
+      <h2>Draw a digit</h2>
+      <p class="chapter__lead">I built this network from scratch in sixth form, using only NumPy for the matrix operations. It reaches 99% accuracy on the MNIST handwritten digits. Draw one in the box and the original trained weights will classify it.</p>
+      <figure class="demo" id="fig-nn">
         <div class="demo__stage demo__stage--nn">
           <div class="nn-draw">
             <canvas id="nn-canvas" width="280" height="280" aria-label="Drawing area. Draw a digit from 0 to 9 with your mouse or finger."></canvas>
@@ -110,10 +107,6 @@
               <span class="nn-draw__hint" id="nn-hint">draw a digit</span>
             </div>
             <p class="nn-note">MNIST preprocessing: crop to 20&thinsp;px and centre by mass.</p>
-          </div>
-          <div class="nn-net" aria-hidden="true">
-            <div class="nn-net__layer" id="nn-layer1" data-label="h1 ×20"></div>
-            <div class="nn-net__layer" id="nn-layer2" data-label="h2 ×10"></div>
           </div>
           <div class="nn-out">
             <div class="nn-out__guess"><span class="nn-out__digit" id="nn-guess" aria-live="polite">·</span><span class="nn-out__conf" id="nn-conf"></span></div>
@@ -131,9 +124,9 @@
   <section class="chapter" id="chess" data-body="venus" data-side="l">
     <div class="chapter__inner">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Play the engine</h2>
-      <p class="chapter__lead reveal">I built this engine in Python for my AI coursework, then ported it to JavaScript for this site. It plays <em>Chess Fragments</em>, a 5×5 variant with one new piece: the Right&thinsp;<span class="right-mark">†</span>, which moves like a rook or a knight. You play White.</p>
-      <figure class="demo reveal" id="fig-chess">
+      <h2>Play the engine</h2>
+      <p class="chapter__lead">I built this engine in Python for my AI coursework, then ported it to JavaScript for this site. It plays <em>Chess Fragments</em>, a 5×5 variant with one new piece: the Right&thinsp;<span class="right-mark">†</span>, which moves like a rook or a knight. You play White.</p>
+      <figure class="demo" id="fig-chess">
         <div class="demo__stage demo__stage--chess">
           <div class="chess-board" id="chess-board" role="grid" aria-label="5 by 5 chess board"></div>
           <div class="chess-panel">
@@ -165,9 +158,9 @@
   <section class="chapter" id="maze" data-body="earth" data-side="r">
     <div class="chapter__inner">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Race the searches</h2>
-      <p class="chapter__lead reveal">In my penultimate year of school I led a team that built a maze solver for a STEM fair. It read mazes from a webcam with OpenCV and solved them with graph search. Here its three searches, breadth-first, A* and depth-first, race on the same maze.</p>
-      <figure class="demo reveal" id="fig-maze">
+      <h2>Race the searches</h2>
+      <p class="chapter__lead">In my penultimate year of school I led a team that built a maze solver for a STEM fair. It read mazes from a webcam with OpenCV and solved them with graph search. Here its three searches, breadth-first, A* and depth-first, race on the same maze.</p>
+      <figure class="demo" id="fig-maze">
         <div class="demo__stage demo__stage--maze">
           <canvas id="maze-canvas" aria-label="Maze being explored by a search algorithm"></canvas>
           <div class="maze-panel">
@@ -198,8 +191,8 @@
   <section class="chapter" id="projects" data-body="mars" data-side="l">
     <div class="chapter__inner">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Projects</h2>
-      <ol class="ledger ledger--lab reveal">
+      <h2>Projects</h2>
+      <ol class="ledger ledger--lab">
         <li class="ledger__row">
           <div class="ledger__when">2026<br>ongoing</div>
           <div class="ledger__what">
@@ -228,8 +221,8 @@
   <section class="chapter" id="experience" data-body="jupiter" data-side="r">
     <div class="chapter__inner">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Experience</h2>
-      <ol class="ledger reveal">
+      <h2>Experience</h2>
+      <ol class="ledger">
         <li class="ledger__row">
           <div class="ledger__when">Jun–Aug 2026<br>Southampton</div>
           <div class="ledger__what">
@@ -266,8 +259,8 @@
   <section class="chapter" id="background" data-body="saturn" data-side="l">
     <div class="chapter__inner chapter__inner--open">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Background</h2>
-      <div class="ctf reveal">
+      <h2>Background</h2>
+      <div class="ctf">
         <p>I&rsquo;m in the final year of a BSc in Computer Science at the University of Southampton, where my top mark is 86% in Artificial Intelligence. My dissertation develops adversarial defences for evidence-based stance detection with LLMs.</p>
         <p>Before that, I took A levels at Hampton School: A* in Mathematics and A in Further Mathematics, Computer Science and Physics.</p>
         <p>In May 2025 I won the university Cyber Security Society CTF, with challenges across cryptography, web security, reverse engineering, binary exploitation, RFID hacking and protocol engineering.</p>
@@ -278,9 +271,9 @@
   <section class="chapter" id="research" data-body="uranus" data-side="r">
     <div class="chapter__inner chapter__inner--open">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Artificial synapse research</h2>
-      <p class="chapter__lead reveal">These four interactive animations come from my summer research internship. They show how biological synapses work, how a memristor&rsquo;s short-term memory behaves, and how the artificial-synapse models compare.</p>
-      <div class="chapter__actions reveal">
+      <h2>Artificial synapse research</h2>
+      <p class="chapter__lead">These four interactive animations come from my summer research internship. They show how biological synapses work, how a memristor&rsquo;s short-term memory behaves, and how the artificial-synapse models compare.</p>
+      <div class="chapter__actions">
         <a class="btn btn--primary" href="research/"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg>Explore the research</a>
         <a class="btn" href="assets/artificial-synapse-research-poster.pdf" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#icon-file"/></svg>View poster</a>
       </div>
@@ -290,10 +283,10 @@
   <section class="chapter" id="contact" data-body="neptune" data-side="l">
     <div class="chapter__inner chapter__inner--open">
       <p class="chapter__eph" aria-hidden="true">–</p>
-      <h2 class="reveal">Contact</h2>
-      <p class="chapter__kicker reveal">You made it to Neptune; say hello.</p>
-      <a class="contact-mail reveal" href="mailto:mail@williamgreenfield.com">mail@williamgreenfield.com</a>
-      <div class="contact-links reveal">
+      <h2>Contact</h2>
+      <p class="chapter__kicker">You made it to Neptune; say hello.</p>
+      <a class="contact-mail" href="mailto:mail@williamgreenfield.com">mail@williamgreenfield.com</a>
+      <div class="contact-links">
         <a href="assets/WilliamGreenfield_CV.pdf?v=20260830" download>CV</a>
         <a href="blog/">Blog</a>
         <a href="research/">Research</a>
@@ -301,7 +294,7 @@
         <a href="https://www.linkedin.com/in/william-greenfield-431356294/" rel="noopener">LinkedIn</a>
       </div>
 
-      <details class="colophon reveal">
+      <details class="colophon">
         <summary>How the orrery is scaled and sourced <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></summary>
         <div class="colophon__body">
           <p class="colophon__head">Scale</p>
@@ -316,11 +309,12 @@
           <p>The default Sun maps Matteo’s surface detail onto a red-orange photosphere with limb darkening. Colour comparisons: <a href="?sun=golden#top">golden highlights</a>, <a href="?sun=white#top">white</a>, <a href="?sun=amber#top">amber</a>, <a href="?sun=orange#top">orange</a> and <a href="?sun=red#top">red-orange</a>. All use Matteo’s surface detail at the same exposure. The warmer colours are artistic options, not measured emission colours.</p>
           <p><a href="?sun=custom#top">Custom Sun preview</a>: a 3D sphere using <a href="https://sdo.gsfc.nasa.gov/data/synoptic/">NASA/SDO AIA observations from a full solar rotation</a>. Credit NASA/SDO and the AIA science team. The surface combines observations from different dates. The orange colour and photographic prominence layers are illustrative. The layers approximate depth; they are not a measured 3D corona. No AI imagery is used.</p>
           <p><a href="?materials=pedro#top">Pedro’s complete model comparison</a> uses <a href="https://sketchfab.com/3d-models/high-resolution-solar-system-59fcc3e1dc634ef192215a7e485f147e">High Resolution Solar system</a> by <a href="https://sketchfab.com/Pebegou">Pedro B. Goulart (Pebegou)</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The preview adapts his meshes and materials to this orrery’s scale, lighting and rotation. The colours are artistic interpretations.</p>
-          <p>The Sun uses Matteo Pascale’s <a href="https://www.blendkit.com/asset-gallery-detail/c4662bed-ab69-4164-8fba-e8c67ae00b89/">Realistic Sun scene</a>, under the <a href="https://www.blendkit.com/docs/licenses/">Blendkit Royalty Free licence</a>. Its baked procedural detail is recoloured in the browser with reduced exposure. Custom animated plasma loops surround the Sun. They are illustrative, not a measured plasma simulation. His <a href="https://www.blendkit.com/asset-gallery-detail/9b27d1a5-f9ce-4802-8eeb-0b14417b8158/">Earth scene</a> remains an <a href="?materials=matteo#maze">optional Earth preview</a>, with adapted lighting and atmosphere. <a href="?materials=original#top">View original materials</a>.</p>
-          <p>Earth: <a href="https://sos.noaa.gov/catalog/datasets/blue-marble/" rel="noopener">NASA/GSFC Blue Marble</a>, with satellite cloud and polar imagery. Mars: <a href="https://sos.noaa.gov/catalog/datasets/mars/" rel="noopener">NASA via NOAA Science On a Sphere</a>. These are global image composites.</p>
+          <p>The Sun uses Matteo Pascale’s <a href="https://www.blendkit.com/asset-gallery-detail/c4662bed-ab69-4164-8fba-e8c67ae00b89/">Realistic Sun scene</a>, under the <a href="https://www.blendkit.com/docs/licenses/">Blendkit Royalty Free licence</a>. Its baked procedural detail is recoloured in the browser with reduced exposure. Custom animated plasma loops surround the Sun. They are illustrative, not a measured plasma simulation. His <a href="https://www.blendkit.com/asset-gallery-detail/9b27d1a5-f9ce-4802-8eeb-0b14417b8158/">Earth scene</a> supplies the clouds, ocean mask and city lights, and its land colours remain an <a href="?materials=matteo#maze">optional Earth preview</a>. <a href="?materials=original#top">View original materials</a>.</p>
+          <p>Earth: <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" rel="noopener">NASA Earth Observatory’s Blue Marble Next Generation</a> for July 2004, with a separate cloud layer and city lights. Mars: <a href="https://sos.noaa.gov/catalog/datasets/mars/" rel="noopener">NASA via NOAA Science On a Sphere</a>. Jupiter: <a href="https://photojournal.jpl.nasa.gov/catalog/PIA07782" rel="noopener">Cassini map</a> (NASA/JPL/Space Science Institute). These are image composites, not single photographs.</p>
+          <p>Relief on Mars uses <a href="https://astrogeology.usgs.gov/search/map/mars_mgs_mola_dem_463m" rel="noopener">laser altitudes from Mars Global Surveyor</a> (NASA/GSFC). Relief on Mercury uses <a href="https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m" rel="noopener">MESSENGER elevations</a> (NASA/USGS). Slopes are drawn six times steeper than they are, so that they stay visible at this scale.</p>
           <p>Original Sun comparison: an artist-prepared <a href="https://www.solarsystemscope.com/textures/" rel="noopener">Solar System Scope global texture</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>), recoloured with the darker orange palette of the original SDO image. This is an illustrative reconstruction. The separate <a href="https://sdo.gsfc.nasa.gov/assets/img/browse/2026/07/10/" rel="noopener">NASA/SDO prominence photograph</a> rotates on a fixed plane. It does not represent a measured 3D corona. NASA imagery follows its <a href="https://www.nasa.gov/nasa-brand-center/images-and-media/" rel="noopener">media usage guidelines</a>.</p>
-          <p>Uranus and Neptune: atmospheric reconstructions credited to NASA by ESO Supernova (<a href="https://supernova.eso.org/exhibition/images/uranusmap-10x5k-CC/" rel="noopener">Uranus</a>, <a href="https://supernova.eso.org/germany/exhibition/images/NEP0VTT1-CC-10x5k/" rel="noopener">Neptune</a>; <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>). These are not direct global photographs.</p>
-          <p>Other textures and Saturn’s rings: <a href="https://www.solarsystemscope.com/textures" rel="noopener">Solar System Scope</a> (CC BY 4.0). Milky Way backdrop: ESO / S. Brunier. Each body turns at its measured rotation rate from its IAU orientation, and planets are lit from the Sun’s direction; at fast time scales the spin is shown slowed so it stays readable. <a href="assets/planets/SOURCES.md">Asset sources and processing details</a>.</p>
+          <p>Uranus and Neptune: atmospheric reconstructions credited to NASA by ESO Supernova (<a href="https://supernova.eso.org/exhibition/images/uranusmap-10x5k-CC/" rel="noopener">Uranus</a>, <a href="https://supernova.eso.org/germany/exhibition/images/NEP0VTT1-CC-10x5k/" rel="noopener">Neptune</a>; <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>). They are recoloured towards the pale blue-green reported by a <a href="https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0" rel="noopener">2024 Oxford study</a>. The colours are approximate, and the maps are not direct global photographs.</p>
+          <p>Saturn’s rings: <a href="https://photojournal.jpl.nasa.gov/catalog/PIA11142" rel="noopener">Cassini natural-colour scan</a> (NASA/JPL/Space Science Institute). Mercury, Venus and Saturn textures: <a href="https://www.solarsystemscope.com/textures" rel="noopener">Solar System Scope</a> (CC BY 4.0). Milky Way backdrop: ESO / S. Brunier. Each body turns at its measured rotation rate from its IAU orientation, and planets are lit from the Sun’s direction; at fast time scales the spin is shown slowed so it stays readable. <a href="assets/planets/SOURCES.md">Asset sources and processing details</a>.</p>
         </div>
       </details>
     </div>
@@ -363,10 +357,10 @@
   </details>
 </div>
 
-<script src="js/main.js?v=20260921-menu-behaviour" defer></script>
-<script src="js/solar-surfaces.js?v=20261112-clear-edges" defer></script>
-<script src="js/solar.js?v=20261112-rise-needed" defer></script>
-<script>addEventListener("DOMContentLoaded", () => ["js/nn-demo.js?v=20260921-no-sample-button", "js/chess.js", "js/maze.js"].forEach(src => document.body.append(Object.assign(document.createElement("script"), { src, async: false }))));</script>
+<script src="js/main.js?v=20261225-tidy" defer></script>
+<script src="js/solar-surfaces.js?v=20261226-flares" defer></script>
+<script src="js/solar.js?v=20261226-still" defer></script>
+<script>addEventListener("load", () => ["js/nn-demo.js?v=20261226-inkbox", "js/chess.js?v=20261226-worker", "js/maze.js?v=20261225-tidy"].forEach(src => document.body.append(Object.assign(document.createElement("script"), { src, async: false }))));</script>
 <p style="text-align:center;font-size:0.8rem;padding:1rem"><a href="/privacy.html">Privacy and analytics controls</a></p>
 <script type="module" src="/js/analytics/tracker.js"></script>
 </body>

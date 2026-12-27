@@ -1,12 +1,11 @@
-import * as THREE from './vendor/three/three.module.js';
-import { mergeGeometries } from './vendor/three/BufferGeometryUtils.js';
-
 const vertexShader = `
-  attribute float density;
-  attribute float lift;
-  attribute float region;
-  attribute float arcade;
-  attribute vec3 anchor;
+  attribute vec3 position;
+  attribute vec3 normal;
+  attribute vec2 uv;
+  attribute vec4 strand;
+  uniform vec3 anchors[5];
+  uniform mat3 view;
+  uniform vec4 window;
   uniform float phase;
   uniform float eruptRegion;
   uniform float eruptAge;
@@ -14,13 +13,16 @@ const vertexShader = `
   varying vec3 localPoint;
   varying float strength;
   varying float height;
-  varying float disc;
+  varying vec3 viewPoint;
   varying float across;
   varying float visible;
   varying float cooling;
   varying float shift;
   varying float loop;
   void main() {
+    float density = strand.x, region = strand.z, arcade = strand.w;
+    float lift = max(0.0, (length(position) - 1.0) / strand.y);
+    vec3 anchor = anchors[int(region)];
     float anchored = sin(uv.x * 3.14159265);
     vec3 p = position + normal * sin(uv.x * 24.0 + phase * 6.0 + position.z * 17.0) * anchored * 0.0007;
     float mine = eruptAge >= 0.0 ? 1.0 - step(0.5, abs(region - eruptRegion)) : 0.0;
@@ -42,14 +44,13 @@ const vertexShader = `
     }
     shift = mine * max(eruptAge, 0.0) * 0.8 * (1.0 - arcade);
     loop = arcade;
-    vec4 viewPoint = modelViewMatrix * vec4(p, 1.0);
+    viewPoint = p * view;
     localPoint = p;
     strandUV = uv;
     strength = density;
     height = lift;
-    disc = 1.0 - smoothstep(0.985, 1.02, length(viewPoint.xy));
-    across = abs(normalize(normalMatrix * normal).z);
-    gl_Position = projectionMatrix * viewPoint;
+    across = abs((normal * view).z);
+    gl_Position = vec4((viewPoint.xy - window.xy) / (window.zw - window.xy) * 2.0 - 1.0, 0.0, 1.0);
   }
 `;
 
@@ -75,227 +76,198 @@ const noise = `
   }
 `;
 
+const fragmentShader = `
+  precision highp float;
+  uniform float phase;
+  uniform vec3 sunColour;
+  uniform float sunPreserveColour;
+  varying vec2 strandUV;
+  varying vec3 localPoint;
+  varying float strength;
+  varying float height;
+  varying vec3 viewPoint;
+  varying float across;
+  varying float visible;
+  varying float cooling;
+  varying float shift;
+  varying float loop;
+  ${noise}
+  void main() {
+    float r = length(viewPoint.xy);
+    if (visible < 0.001 || r < 1.0 && viewPoint.z < sqrt(1.0 - r * r)) discard;
+    float gas = plasma(strandUV, localPoint, phase, shift);
+    float root = 1.0 - smoothstep(0.0, 0.35, height);
+    vec3 prominence = mix(vec3(0.9, 0.12, 0.02), vec3(1.0, 0.45, 0.12), gas * 0.5 + root * 0.5);
+    vec3 colour = mix(prominence, mix(vec3(1.0, 0.6, 0.28), vec3(0.95, 0.2, 0.04), cooling), loop);
+    float intensity = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+    colour = mix(vec3(intensity) * sunColour, colour, sunPreserveColour);
+    float alpha = min(1.0, 1.7 * pow(across, 1.4) * strength * gas) * (0.15 + 0.85 * smoothstep(0.96, 1.0, r)) * (1.0 - 0.4 * smoothstep(0.4, 1.0, height));
+    colour = mix(1.055 * pow(colour, vec3(1.0 / 2.4)) - 0.055, colour * 12.92, step(colour, vec3(0.0031308)));
+    gl_FragColor = vec4(colour, alpha * visible);
+  }
+`;
+
+const add = (a, b, scale = 1) => a.map((v, i) => v + b[i] * scale);
+const scale = (a, s) => a.map(v => v * s);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = ([ax, ay, az], [bx, by, bz]) => [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+const unit = a => scale(a, 1 / Math.hypot(...a));
+const turn = (x, y, angle) => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+const join = (Type, parts) => {
+  const all = new Type(parts.length * parts[0].length);
+  parts.forEach((part, i) => all.set(part, i * part.length));
+  return all;
+};
+const toSurface = ([x, y, z], tilt, spin) => {
+  const [north, up] = turn(y, z, tilt);
+  return [...turn(x, north, spin), up];
+};
+
 export class SolarFlares {
   constructor(regions, sunColour, sunPreserveColour, fit) {
     this.fit = fit;
-    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.debug.checkShaderErrors = false;
-    this.extent = 2.2;
-    this.camera = new THREE.OrthographicCamera(-this.extent, this.extent, this.extent, -this.extent, 0.1, 30);
-    this.scene = new THREE.Scene();
-    const occluder = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), new THREE.MeshBasicMaterial({ colorWrite: false }));
-    occluder.renderOrder = -1;
-    this.scene.add(occluder);
-    this.model = new THREE.Group();
-    this.scene.add(this.model);
-    this.uniforms = {
-      phase: { value: 0 },
-      eruptRegion: { value: 0 },
-      eruptAge: { value: -1 },
-      sunColour: { value: new THREE.Vector3(...sunColour) },
-      sunPreserveColour: { value: sunPreserveColour ? 1 : 0 }
-    };
-    this.anchors = regions.map(([longitude, latitude]) => new THREE.Vector3(Math.cos(longitude) * Math.cos(latitude), Math.sin(longitude) * Math.cos(latitude), Math.sin(latitude)));
+    this.gl = document.createElement("canvas").getContext("webgl2");
+    this.anchors = regions.map(([longitude, latitude]) => [Math.cos(longitude) * Math.cos(latitude), Math.sin(longitude) * Math.cos(latitude), Math.sin(latitude)]);
+    this.colour = [sunColour, sunPreserveColour ? 1 : 0];
+    this.vertices = [];
+    this.indices = [];
+    this.eruptRegion = 0;
     this.eruptAge = -1;
     this.wait = 30;
     this.clock = 0;
   }
 
   static async create(regions, sunColour, sunPreserveColour, fit) {
-    const flares = new SolarFlares(regions, sunColour, sunPreserveColour, fit);
-    const yieldToFrames = () => new Promise(resolve => setTimeout(resolve));
-    const parts = [];
+    const flares = new SolarFlares(regions, sunColour, sunPreserveColour, fit), gl = flares.gl;
+    const nextFrame = () => new Promise(resolve => setTimeout(resolve));
+    const program = flares.compile(), parallel = gl.getExtension("KHR_parallel_shader_compile");
     for (const [i, region] of regions.entries()) {
-      parts.push(...flares.regionGeometry(region, i));
-      await yieldToFrames();
-      parts.push(...flares.arcadeGeometry(region, i));
-      await yieldToFrames();
+      flares.addRegion(region, i);
+      await nextFrame();
     }
-    const geometry = mergeGeometries(parts);
-    geometry.computeBoundingSphere();
-    await yieldToFrames();
-    flares.model.add(new THREE.Mesh(geometry, flares.filamentMaterial()));
-    flares.model.add(new THREE.Mesh(geometry, flares.emissionMaterial()));
-    await flares.renderer.compileAsync(flares.scene, flares.camera);
+    while (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) await nextFrame();
+    flares.prepare(program);
     return flares;
   }
 
-  emissionMaterial() {
-    return new THREE.ShaderMaterial({
-      uniforms: this.uniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader,
-      fragmentShader: `
-        uniform float phase;
-        uniform vec3 sunColour;
-        uniform float sunPreserveColour;
-        varying vec2 strandUV;
-        varying vec3 localPoint;
-        varying float strength;
-        varying float height;
-        varying float disc;
-        varying float across;
-        varying float visible;
-        varying float cooling;
-        varying float shift;
-        varying float loop;
-        ${noise}
-        void main() {
-          if (visible < 0.001 || (disc > 0.999 && loop < 0.5)) discard;
-          float gas = plasma(strandUV, localPoint, phase, shift);
-          float root = 1.0 - smoothstep(0.0, 0.35, height);
-          vec3 prominence = mix(vec3(0.9, 0.12, 0.02), vec3(1.0, 0.45, 0.12), gas * 0.5 + root * 0.5);
-          vec3 colour = mix(prominence, mix(vec3(1.0, 0.6, 0.28), vec3(0.95, 0.2, 0.04), cooling), loop);
-          float intensity = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-          colour = mix(vec3(intensity) * sunColour, colour, sunPreserveColour);
-          float alpha = min(1.0, 1.7 * pow(across, 1.4) * strength * gas) * (1.0 - disc * (1.0 - 0.7 * loop)) * (1.0 - 0.4 * smoothstep(0.4, 1.0, height));
-          gl_FragColor = vec4(colour, alpha * visible);
-          #include <colorspace_fragment>
-        }
-      `
-    });
+  get extent() {
+    return this.eruptAge >= 0 && this.eruptAge < 45 ? 2.2 : 1.3;
   }
 
-  filamentMaterial() {
-    return new THREE.ShaderMaterial({
-      uniforms: this.uniforms,
-      transparent: true,
-      depthWrite: false,
-      vertexShader,
-      fragmentShader: `
-        uniform float phase;
-        varying vec2 strandUV;
-        varying vec3 localPoint;
-        varying float strength;
-        varying float height;
-        varying float disc;
-        varying float across;
-        varying float visible;
-        varying float shift;
-        varying float loop;
-        ${noise}
-        void main() {
-          if (visible < 0.001 || disc < 0.001 || loop > 0.5) discard;
-          float gas = plasma(strandUV, localPoint, phase * 0.5, shift);
-          float alpha = min(0.8, 1.8 * pow(across, 1.2) * strength * gas) * disc * smoothstep(0.35, 0.85, height) * (1.0 - loop);
-          gl_FragColor = vec4(0.16, 0.025, 0.005, min(1.0, alpha * visible));
-          #include <colorspace_fragment>
-        }
-      `
-    });
+  compile() {
+    const gl = this.gl, program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragmentShader]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    return program;
   }
 
-  regionGeometry([longitude, latitude, height, width, lean], region) {
-    const normal = new THREE.Vector3(Math.cos(longitude) * Math.cos(latitude), Math.sin(longitude) * Math.cos(latitude), Math.sin(latitude));
-    const east = new THREE.Vector3(-Math.sin(longitude), Math.cos(longitude), 0);
-    const north = new THREE.Vector3().crossVectors(normal, east);
-    const tangent = east.clone().multiplyScalar(Math.cos(lean)).addScaledVector(north, Math.sin(lean));
-    const cross = new THREE.Vector3().crossVectors(normal, tangent);
-    return Array.from({ length: 28 }, (_, i) => {
+  prepare(program) {
+    const gl = this.gl;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, join(Float32Array, this.vertices), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, join(Uint32Array, this.indices), gl.STATIC_DRAW);
+    for (const [name, size, start] of [["position", 3, 0], ["normal", 3, 3], ["uv", 2, 6], ["strand", 4, 8]]) {
+      const at = gl.getAttribLocation(program, name);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 48, start * 4);
+    }
+    this.count = this.indices.length * this.indices[0].length;
+    this.vertices = this.indices = null;
+    this.uniforms = Object.fromEntries(["phase", "eruptRegion", "eruptAge", "sunColour", "sunPreserveColour", "anchors", "view", "window"].map(name => [name, gl.getUniformLocation(program, name)]));
+    gl.uniform3fv(this.uniforms.sunColour, this.colour[0]);
+    gl.uniform1f(this.uniforms.sunPreserveColour, this.colour[1]);
+    gl.uniform3fv(this.uniforms.anchors, this.anchors.flat());
+    gl.enable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
+  }
+
+  addRegion([longitude, , height, width, lean], region) {
+    const normal = this.anchors[region], east = [-Math.sin(longitude), Math.cos(longitude), 0];
+    const tangent = add(scale(east, Math.cos(lean)), cross(normal, east), Math.sin(lean)), side = cross(normal, tangent);
+    const place = (up, along, across) => add(add(scale(normal, up), tangent, along), side, across);
+    for (let i = 0; i < 28; i++) {
       const haze = i % 6 === 0;
       const spread = 0.5 + 0.5 * Math.sin(i * 4.13 + region * 1.9);
       const archHeight = height * (0.18 + spread * 0.82);
       const archWidth = width * (0.42 + spread * 0.58);
       const row = (Math.sin(i * 2.399 + region) * 0.5) * width * 1.1;
-      const points = Array.from({ length: 41 }, (_, step) => {
-        const t = step / 40 * Math.PI;
+      const radius = haze ? height * 0.14 : 0.003 + (0.5 + 0.5 * Math.sin(i * 1.71)) * 0.004;
+      const density = haze ? 0.25 : 0.12 + 0.4 * (0.5 + 0.5 * Math.sin(i * 7.31 + region * 3.7)) ** 2;
+      this.addTube(t => {
         const arch = Math.sin(t);
         const along = Math.cos(t) * archWidth;
         const radial = Math.sqrt(1 - along * along) - 0.006 + arch * archHeight * (1 + 0.16 * Math.sin(t + region));
-        const twist = arch * Math.sin(t * 2.0 + region) * height * 0.12;
+        const twist = arch * Math.sin(t * 2 + region) * height * 0.12;
         const ripple = arch * Math.sin(t * 9 + i * 0.7) * height * 0.012;
-        return normal.clone().multiplyScalar(radial + ripple).addScaledVector(tangent, along + arch * lean * height * 0.22).addScaledVector(cross, row + twist);
-      });
-      const radius = haze ? height * 0.14 : 0.003 + (0.5 + 0.5 * Math.sin(i * 1.71)) * 0.004;
-      const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 64, radius, 7, false);
-      const position = geometry.attributes.position;
-      return this.strand(geometry, { density: haze ? 0.25 : 0.12 + 0.4 * (0.5 + 0.5 * Math.sin(i * 7.31 + region * 3.7)) ** 2, height, region, arcade: 0, anchor: normal });
-    });
-  }
-
-  arcadeGeometry([longitude, latitude, height, width, lean], region) {
-    const normal = this.anchors[region];
-    const east = new THREE.Vector3(-Math.sin(longitude), Math.cos(longitude), 0);
-    const north = new THREE.Vector3().crossVectors(normal, east);
-    const tangent = east.clone().multiplyScalar(Math.cos(lean)).addScaledVector(north, Math.sin(lean));
-    const cross = new THREE.Vector3().crossVectors(normal, tangent);
-    return Array.from({ length: 16 }, (_, i) => {
+        return place(radial + ripple, along + arch * lean * height * 0.22, row + twist);
+      }, side, radius, [density, height, region, 0]);
+    }
+    for (let i = 0; i < 16; i++) {
       const row = (i / 15 - 0.5) * width * 1.8;
       const archWidth = width * (0.7 + 0.12 * Math.sin(i * 2.1 + region));
       const archHeight = height * (0.6 + 0.12 * Math.sin(i * 1.3));
-      const points = Array.from({ length: 25 }, (_, step) => {
-        const t = step / 24 * Math.PI;
+      this.addTube(t => {
         const along = Math.cos(t) * archWidth;
-        return normal.clone().multiplyScalar(Math.sqrt(1 - along * along) - 0.004 + Math.sin(t) * archHeight).addScaledVector(tangent, along).addScaledVector(cross, row);
-      });
-      const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, 0.006, 6, false);
-      return this.strand(geometry, { density: 0.7, height, region, arcade: 1, anchor: normal });
-    });
+        return place(Math.sqrt(1 - along * along) - 0.004 + Math.sin(t) * archHeight, along, row);
+      }, side, 0.006, [0.7, height, region, 1]);
+    }
   }
 
-  strand(geometry, { density, height, region, arcade, anchor }) {
-    const position = geometry.attributes.position;
-    const each = value => new THREE.BufferAttribute(new Float32Array(position.count).fill(value), 1);
-    const lift = new Float32Array(position.count).map((_, v) => Math.max(0, (Math.hypot(position.getX(v), position.getY(v), position.getZ(v)) - 1) / height));
-    geometry.setAttribute('density', each(density));
-    geometry.setAttribute('lift', new THREE.BufferAttribute(lift, 1));
-    geometry.setAttribute('region', each(region));
-    geometry.setAttribute('arcade', each(arcade));
-    geometry.setAttribute('anchor', new THREE.BufferAttribute(new Float32Array(position.count * 3).map((_, k) => anchor.getComponent(k % 3)), 3));
-    return geometry;
+  addTube(path, side, radius, strand) {
+    const [segments, sides] = [64, 7], first = this.vertices.length * (segments + 1) * (sides + 1), vertices = [], indices = [];
+    for (let i = 0; i <= segments; i++) {
+      const u = i / segments, t = u * Math.PI, centre = path(t), tangent = add(path(t + 0.001), path(t - 0.001), -1);
+      const right = unit(cross(tangent, side)), up = unit(cross(right, tangent));
+      for (let j = 0; j <= sides; j++) {
+        const angle = j / sides * 2 * Math.PI, c = Math.cos(angle), s = Math.sin(angle);
+        const ox = right[0] * c + up[0] * s, oy = right[1] * c + up[1] * s, oz = right[2] * c + up[2] * s;
+        vertices.push(centre[0] + ox * radius, centre[1] + oy * radius, centre[2] + oz * radius, ox, oy, oz, u, j / sides, ...strand);
+        const here = first + i * (sides + 1) + j, back = here - sides - 1;
+        if (i && j) indices.push(back - 1, back, here - 1, here - 1, back, here);
+      }
+    }
+    this.vertices.push(new Float32Array(vertices));
+    this.indices.push(new Uint32Array(indices));
   }
 
-  erupt(dt, spin, sunRate, tilt) {
+  erupt(dt, spin, sunRate, tilt, eye) {
     const pace = Math.max(1, sunRate * 120 / 0.7);
     if (this.eruptAge < 0) {
       this.wait -= dt;
       if (this.wait > 0) return;
-      const facing = angle => {
-        const turn = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-tilt, 0, -angle));
-        const eye = this.camera.position.clone().normalize();
-        return this.anchors.map(anchor => anchor.clone().applyMatrix4(turn).dot(eye));
-      };
+      const facing = angle => this.anchors.map(anchor => dot(anchor, toSurface(eye, tilt, angle)));
       const now = facing(spin), later = facing(spin - sunRate * 22 / pace);
       const limb = later.map((dot, i) => Math.abs(dot - 0.1) + (dot < now[i] ? 1 : 0));
-      this.uniforms.eruptRegion.value = limb.indexOf(Math.min(...limb));
+      this.eruptRegion = limb.indexOf(Math.min(...limb));
       this.eruptAge = 0;
     }
     this.eruptAge += dt * pace;
     if (this.eruptAge >= 120) [this.eruptAge, this.wait] = [-1, 45 + Math.random() * 75];
-    this.uniforms.eruptAge.value = this.eruptAge;
   }
 
-  crop(box) {
-    const reach = this.eruptAge >= 0 && this.eruptAge < 45 ? this.extent : 1.3;
-    const [left, bottom, right, top] = box.window;
-    const [px, py, sx, sy] = [(right - left) / box.dw, (top - bottom) / box.dh, box.w / box.dw, box.h / box.dh];
-    const cut = (edge, step) => Math.max(0, Math.floor((edge - reach) / step));
-    const [l, r, b, t] = [cut(-left, px), cut(right, px), cut(-bottom, py), cut(top, py)];
-    const [dw, dh] = [box.dw - l - r, box.dh - b - t];
-    const bucket = n => Math.ceil(n / 128) * 128;
-    return { x0: box.x0 + l * sx, y0: box.y0 + t * sy, w: dw * sx, h: dh * sy, dw, dh, bw: bucket(dw), bh: bucket(dh), window: [left + l * px, bottom + b * py, right - r * px, top - t * py] };
-  }
-
-  draw(ctx, full, yaw, elevation, spin, sunRate, tilt, time) {
-    const box = this.crop(full);
-    const canvas = this.renderer.domElement;
+  draw(ctx, box, view, spin, sunRate, tilt, time) {
+    const { gl, uniforms } = this, canvas = gl.canvas;
+    const axes = [view.slice(0, 3), view.slice(3, 6), view.slice(6)];
     const size = this.fit.size(canvas, box, performance.now());
-    if (size) this.renderer.setSize(...size, false);
-    this.renderer.setViewport(0, 0, box.dw, box.dh);
-    [this.camera.left, this.camera.bottom, this.camera.right, this.camera.top] = box.window;
-    this.camera.updateProjectionMatrix();
-    this.model.rotation.set(-tilt, 0, -spin);
-    this.uniforms.phase.value = time * 0.0135;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), ce = Math.cos(elevation), se = Math.sin(elevation);
-    this.camera.position.set(-sy * ce, -cy * ce, se).multiplyScalar(10);
-    this.camera.up.set(sy * se, cy * se, ce);
-    this.camera.lookAt(0, 0, 0);
-    this.erupt(Math.min(0.1, time - this.clock), spin, sunRate, tilt);
+    if (size) [canvas.width, canvas.height] = size;
+    this.erupt(Math.min(0.1, time - this.clock), spin, sunRate, tilt, axes[2]);
     this.clock = time;
-    this.renderer.render(this.scene, this.camera);
+    gl.viewport(0, 0, box.dw, box.dh);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1f(uniforms.phase, time * 0.0135);
+    gl.uniform1f(uniforms.eruptRegion, this.eruptRegion);
+    gl.uniform1f(uniforms.eruptAge, this.eruptAge);
+    gl.uniform4fv(uniforms.window, box.window);
+    gl.uniformMatrix3fv(uniforms.view, false, axes.flatMap(axis => toSurface(axis, tilt, spin)));
+    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
     ctx.drawImage(canvas, 0, canvas.height - box.dh, box.dw, box.dh, box.x0, box.y0, box.w, box.h);
   }
 }

@@ -9,9 +9,6 @@
    verbatim from the original engine. */
 // @ts-check
 (() => {
-  const boardEl = document.getElementById("chess-board");
-  if (!boardEl) return;
-
   /** @typedef {{ f: number, t: number, type: number }} Move */
   /** @typedef {{ capType: number, capSq: number, oldEp: number, promo: boolean, wasUnmoved: boolean, capUnmoved: boolean, oldHash: number }} Undo */
   /** @typedef {{ m: Move, u: Undo, color: number }} Played */
@@ -45,8 +42,8 @@
   const PST_BISHOP = [-10, -5, 0, -5, -10, -5, 10, 5, 10, -5, 0, 5, 15, 5, 0, -5, 10, 5, 10, -5, -10, -5, 0, -5, -10];
   const PST_QUEEN = [-5, 0, 0, 0, -5, 0, 5, 5, 5, 0, 0, 5, 10, 5, 0, 0, 5, 5, 5, 0, -5, 0, 0, 0, -5];
   const PST_RIGHT = [-5, 0, 5, 0, -5, 0, 10, 10, 10, 0, 5, 10, 15, 10, 5, 0, 10, 10, 10, 0, -5, 0, 5, 0, -5];
-  const PST = [
-    [PST_PAWN[0], PST_PAWN[1]],
+  const PST_BY_TYPE = [
+    PST_PAWN,
     [PST_KNIGHT, PST_KNIGHT],
     [PST_BISHOP, PST_BISHOP],
     [PST_QUEEN, PST_QUEEN],   // (rook slot unused in this variant; queen tables reused)
@@ -54,8 +51,6 @@
     [null, null],             // king handled separately (skipped, as in evaluate_fast)
     [PST_RIGHT, PST_RIGHT],
   ];
-  // index PST by our type ints: P,N,B,R,Q,K,RIGHT
-  const PST_BY_TYPE = [PST[0], PST[1], PST[2], [PST_QUEEN, PST_QUEEN], PST[3], PST[5], PST[6]];
 
   /** @param {number} x */
   const bitlen = x => 32 - Math.clz32(x);
@@ -580,8 +575,6 @@
     resetTables();
     const t0 = performance.now();
     let bestScore = 0, depthDone = 0;
-    /** @type {Move | null} */
-    let best = null;
     /** @type {Move[]} */
     let bestPv = [];
     for (let depth = 1; depth <= 30 && !aborted; depth++) {
@@ -589,23 +582,28 @@
       const pv = [];
       const score = negamax(depth, -Infinity, Infinity, color, 0, pv);
       if (!aborted && pv.length) {
-        best = pv[0]; bestScore = score; bestPv = [...pv]; depthDone = depth;
+        bestScore = score; bestPv = pv; depthDone = depth;
         if (Math.abs(score) > MATE - 100) break;
       }
     }
-    return { move: best, score: bestScore, depth: depthDone, nodes, ms: performance.now() - t0, pv: bestPv };
+    return { move: bestPv[0], score: bestScore, depth: depthDone, nodes, ms: performance.now() - t0, pv: bestPv };
   };
+
+  if (typeof document === "undefined") {
+    onmessage = ({ data }) => {
+      startPos();
+      data.moves.forEach((m, i) => make(m, i % 2 ? BLACK : WHITE));
+      postMessage({ id: data.id, ...search(BLACK, 500) });
+    };
+    return;
+  }
 
   /* ---------- UI ---------- */
+  const boardEl = /** @type {HTMLElement} */ (document.getElementById("chess-board"));
+  const workerSrc = /** @type {HTMLScriptElement} */ (document.currentScript).src;
   const statusEl = /** @type {HTMLElement} */ (document.getElementById("chess-status"));
-  const readout = {
-    depth: /** @type {HTMLElement} */ (document.getElementById("ce-depth")),
-    nodes: /** @type {HTMLElement} */ (document.getElementById("ce-nodes")),
-    time: /** @type {HTMLElement} */ (document.getElementById("ce-time")),
-    eval: /** @type {HTMLElement} */ (document.getElementById("ce-eval")),
-    line: /** @type {HTMLElement} */ (document.getElementById("ce-line")),
-  };
-
+  /** @type {Record<string, HTMLElement>} */
+  const readout = Object.fromEntries(["depth", "nodes", "time", "eval", "line"].map(name => [name, document.getElementById("ce-" + name)]));
 
   const GLYPHS = [
     ["♟", "♙"], ["♞", "♘"], ["♝", "♗"], ["♜", "♖"], ["♛", "♕"], ["♚", "♔"], ["♜", "♖"],
@@ -613,8 +611,6 @@
   const NAMES = ["pawn", "knight", "bishop", "rook", "queen", "king", "right"];
   /** @param {number} sq */
   const coord = sq => "abcde"[sq % 5] + (5 - ((sq / 5) | 0));
-  /** @param {Move} m  @param {boolean} wasCapture */
-  const moveStr = (m, wasCapture) => coord(m.f) + (wasCapture ? "×" : "–") + coord(m.t);
 
   /** @type {HTMLButtonElement[]} */
   const squares = [];
@@ -658,14 +654,25 @@
       btn.classList.toggle("sq-selected", sq === selected);
       btn.classList.toggle("sq-last", !!lastMove && (sq === lastMove.f || sq === lastMove.t));
       const tgt = targets.find(m => m.t === sq);
-      const occupied = (occ[0] | occ[1]) & (1 << sq);
-      btn.classList.toggle("sq-move", !!tgt && !occupied);
-      btn.classList.toggle("sq-capture", !!tgt && !!occupied);
+      btn.classList.toggle("sq-move", !!tgt && type < 0);
+      btn.classList.toggle("sq-capture", !!tgt && type >= 0);
     }
   };
 
   /** @param {string} txt */
   const setStatus = txt => { statusEl.textContent = txt; };
+
+  /** @param {Move} m  @param {number} color */
+  const play = (m, color) => {
+    history.push({ m, u: make(m, color), color });
+    lastMove = m;
+    turn = color ^ 1;
+  };
+  const takeBack = () => {
+    const { m, u, color } = /** @type {Played} */ (history.pop());
+    unmake(m, color, u);
+    return color;
+  };
 
   /** @param {number} color */
   const endCheck = color => {
@@ -679,46 +686,59 @@
     return false;
   };
 
+  const engineReply = res => {
+    if (res.move) {
+      play(res.move, BLACK);
+      const whiteEval = -res.score / 100;
+      readout.depth.textContent = String(res.depth);
+      readout.nodes.textContent = res.nodes.toLocaleString("en-GB");
+      readout.time.textContent = `${(res.ms / 1000).toFixed(2)} s`;
+      readout.eval.textContent = Math.abs(res.score) > MATE - 100
+        ? `mate in ${Math.ceil((MATE - Math.abs(res.score)) / 2)}`
+        : `${whiteEval >= 0 ? "+" : ""}${whiteEval.toFixed(2)}`;
+      readout.line.textContent = res.pv.slice(0, 4).map(m => coord(m.f) + "–" + coord(m.t)).join(" ");
+      if (!endCheck(WHITE)) setStatus(inCheck(WHITE) ? "Check. Your move." : "Your move.");
+    }
+    thinking = false;
+    render();
+  };
+  let worker = null;
+  let searchId = 0;
+  const searchHere = () => {
+    worker?.terminate();
+    worker = null;
+    const id = searchId;
+    if (thinking) setTimeout(() => id === searchId && engineReply(search(BLACK, 500)), 30);
+  };
+  const startWorker = () => {
+    try {
+      worker = new Worker(workerSrc);
+      worker.onmessage = ({ data }) => data.id === searchId && engineReply(data);
+      worker.onerror = searchHere;
+    } catch {
+      worker = null;
+    }
+  };
   const engineMove = () => {
     thinking = true;
     setStatus("Engine is thinking…");
-    setTimeout(() => {
-      const res = search(BLACK, 500);
-      if (res.move) {
-        const wasCapture = !!(occ[WHITE] & (1 << res.move.t)) || (res.move.type === P && (1 << res.move.t) === ep);
-        const u = make(res.move, BLACK);
-        history.push({ m: res.move, u, color: BLACK });
-        lastMove = res.move;
-        turn = WHITE;
-        const whiteEval = -res.score / 100;
-        readout.depth.textContent = String(res.depth);
-        readout.nodes.textContent = res.nodes.toLocaleString("en-GB");
-        readout.time.textContent = `${(res.ms / 1000).toFixed(2)} s`;
-        readout.eval.textContent = Math.abs(res.score) > MATE - 100
-          ? `mate in ${Math.ceil((MATE - Math.abs(res.score)) / 2)}`
-          : `${whiteEval >= 0 ? "+" : ""}${whiteEval.toFixed(2)}`;
-        readout.line.textContent = res.pv.slice(0, 4).map(m => moveStr(m, false)).join(" ") || moveStr(res.move, wasCapture);
-        render();
-        if (!endCheck(WHITE)) setStatus(inCheck(WHITE) ? "Check. Your move." : "Your move.");
-      }
-      thinking = false;
-      render();
-    }, 30);
+    const id = ++searchId;
+    if (!worker) return searchHere();
+    worker.postMessage({ id, moves: history.map(h => h.m) });
+    setTimeout(() => thinking && id === searchId && searchHere(), 3000);
   };
 
   boardEl.addEventListener("click", e => {
     const btn = /** @type {HTMLElement} */ (e.target).closest("button");
     if (!btn || thinking || gameOver || turn !== WHITE) return;
+    if (!worker) startWorker();
     const sq = Number(btn.dataset.sq);
     setFocusSquare(sq, false);
     const chosen = targets.find(m => m.t === sq);
     if (chosen) {
       document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Chess used" }));
-      const u = make(chosen, WHITE);
-      history.push({ m: chosen, u, color: WHITE });
-      lastMove = chosen;
+      play(chosen, WHITE);
       selected = -1; targets = [];
-      turn = BLACK;
       render();
       if (!endCheck(BLACK)) engineMove();
       return;
@@ -753,23 +773,20 @@
   /** @type {HTMLElement} */ (document.getElementById("chess-new")).addEventListener("click", () => {
     startPos();
     selected = -1; targets = []; lastMove = null; gameOver = false; thinking = false;
-    tt = new Map();
+    tt = new Map(); searchId++;
+    worker?.terminate(); worker = null;
     Object.values(readout).forEach(el => (el.textContent = "–"));
     setStatus("Your move.");
     render();
   });
 
   /** @type {HTMLElement} */ (document.getElementById("chess-undo")).addEventListener("click", () => {
-    if (thinking || history.length === 0) return;
-    let h = /** @type {Played} */ (history.pop());
-    unmake(h.m, h.color, h.u);
-    if (history.length && h.color === BLACK) {
-      h = /** @type {Played} */ (history.pop());
-      unmake(h.m, h.color, h.u);
-    }
+    if (history.length === 0) return;
+    thinking = false; searchId++;
+    if (takeBack() === BLACK && history.length) takeBack();
     turn = WHITE; gameOver = false;
     selected = -1; targets = [];
-    lastMove = history.length ? history[history.length - 1].m : null;
+    lastMove = history.at(-1)?.m ?? null;
     setStatus("Your move.");
     render();
   });

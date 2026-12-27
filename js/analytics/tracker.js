@@ -39,7 +39,7 @@ function restore() {
 }
 
 function enabled() {
-    return !suspended && storageAvailable && !optedOut() && !!endpoint && hosts.includes(location.hostname) && !!page;
+    return !suspended && storageAvailable && !optedOut();
 }
 
 function currentVisit() {
@@ -91,7 +91,7 @@ function append(step) {
 
 function record(step, once = false) {
     if (!enabled() || !steps.has(step)) return;
-    const fresh = !state || state.day !== day() || Date.now() - state.active >= visitTimeout;
+    const fresh = !currentVisit();
     if (fresh) {
         state = { day: day(), active: Date.now(), source: source(), path: [], queue: [] };
         append(page);

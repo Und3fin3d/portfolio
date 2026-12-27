@@ -20,8 +20,7 @@
    logarithmic display scale; orbital angles retain the calculated values. */
 // @ts-check
 (() => {
-  const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("solar-canvas"));
-  if (!canvas) return;
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("solar-canvas"));
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   /** @param {string} n */
@@ -64,6 +63,10 @@
   ];
   const IDX = Object.fromEntries(EL.map((p, i) => [p.name.toLowerCase(), i]));
 
+  ["load", "loadFlares", "loadCustomSun", "loadPedro"].forEach(name => {
+    const load = OrrerySurfaces.prototype[name];
+    OrrerySurfaces.prototype[name] = function (...args) { return load.apply(this, args).finally(wake); };
+  });
   const surfaces = new OrrerySurfaces();
 
   let ringPixels = null;
@@ -77,16 +80,16 @@
     cctx.drawImage(ringMap, 0, 0);
     ringPixels = cctx.getImageData(0, Math.floor(c.height / 2), c.width, 1).data;
   });
-  ringMap.src = "assets/planets/textures/saturn-ring.png";
-  /** @param {string} name  @param {number} x  @param {number} y  @param {number} R  @param {number[]} [light] */
+  if (!surfaces.gl) ringMap.src = "assets/planets/textures/saturn-ring.png?v=20261225-measured";
   /** @param {string} name  @param {number} days */
   surfaces.orbitPosition = (name, days) => IDX[name] === undefined ? null : positionAt(EL[IDX[name]], days / 36525);
+  /** @param {string} name  @param {number} x  @param {number} y  @param {number} R  @param {number[]} [light] */
   const drawSphere = (name, x, y, R, light) => surfaces.draw(ctx, name, x, y, R, yaw, elev, dpr, light);
 
   /** @param {number} x  @param {number} y  @param {number} R  @param {boolean} front */
   const drawSaturnRings = (x, y, R, front) => {
     if (!ringPixels) return;
-    const tilt = surfaces.tilts.saturn * D2R;
+    const tilt = surfaces.tilts.saturn;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), ce = Math.cos(elev), se = Math.sin(elev);
     const depthX = -sy * ce;
     const depthY = -cy * Math.cos(tilt) * ce - Math.sin(tilt) * se;
@@ -102,23 +105,18 @@
       const si = Math.min(samples - 1, Math.round(t * (samples - 1))) * 4;
       const a = ringPixels[si + 3] / 255;
       if (a < 0.025) continue;
-      const rr = R * (1.2 + t * 1.05);
+      const rr = R * (1.2363 + t * 1.0931);
       ctx.strokeStyle = `rgba(${ringPixels[si]}, ${ringPixels[si + 1]}, ${ringPixels[si + 2]}, ${a * 0.82})`;
       ctx.lineWidth = R * 0.018;
       ctx.beginPath();
-      let pen = false;
-      for (const p of ring) {
-        if (pen) ctx.lineTo(x + p.x * rr, y + p.y * rr);
-        else ctx.moveTo(x + p.x * rr, y + p.y * rr);
-        pen = true;
-      }
+      for (const p of ring) ctx.lineTo(x + p.x * rr, y + p.y * rr);
       ctx.stroke();
     }
   };
 
   /** @param {number} x  @param {number} y  @param {number} R  @param {number[]} light */
   const drawSaturn = (x, y, R, light) => {
-    if (surfaces.pedro) return drawSphere("saturn", x, y, R);
+    if (surfaces.pedro || surfaces.gl) return drawSphere("saturn", x, y, R, light);
     if (!surfaces.maps.saturn || !ringPixels) return false;
     drawSaturnRings(x, y, R, false);
     drawSphere("saturn", x, y, R, light);
@@ -127,7 +125,9 @@
   };
 
   /** @param {number} ms */
-  const centuries = ms => (ms / 86400000 + 2440587.5 - 2451545.0) / 36525;
+  const daysSinceJ2000 = ms => ms / 86400000 + 2440587.5 - 2451545.0;
+  /** @param {number} ms */
+  const centuries = ms => daysSinceJ2000(ms) / 36525;
 
   /** @param {(typeof EL)[number]} p  @param {number} T  @returns {Elements} */
   const elementsAt = (p, T) => ({
@@ -187,14 +187,13 @@
     : a dolly, not a scale factor. A chapter's camera distance is whatever
      makes ITS body fill the frame, so neighbours keep true relative scale;
      the farthest camera distance frames the complete system */
-  const BODY_SCALE = 1.0;
   const SUNPX = 44;                          /* √(real radius) scale, like the planets */
+  const fracOf = body => narrow ? (IDX[body] === undefined ? 0.20 : 0.27) : framing[body]?.frac ?? Math.min(0.30, 0.20 * cw / Math.min(cw, ch));
   /** @param {string} body */
   const distOf = body => {
     if (body === "system") return mapR(31.6) * Math.hypot(1, FL / (0.40 * Math.min(cw, ch)));
-    const frac = narrow ? (IDX[body] === undefined ? 0.20 : 0.27) : framing[body]?.frac ?? 0.30;
     const px = body === "sun" ? SUNPX : EL[IDX[body]].px;
-    return px * BODY_SCALE * FL / (frac * Math.min(cw, ch));
+    return px * FL / (fracOf(body) * Math.min(cw, ch)) * (body === "saturn" ? 1.75 : 1);
   };
   /** @type {Record<string, number>} */
   const SEMI = { sun: 0, mercury: 0.39, venus: 0.72, earth: 1.0, mars: 1.52,
@@ -294,17 +293,28 @@
     return c;
   };
 
-  /** @param {Vec3} F */
-  const sunsideYaw = F => Math.atan2(F.x, F.y);
+  /** @param {{ body: string, side: string }} c */
+  const sideTurn = c => (c.side === "l" ? -1 : 1) * (c.body === "saturn" ? 42 : 48) * D2R;
+  /** @param {{ body: string, side: string }} c  @param {Vec3} F */
+  const litYaw = (c, F) => Math.atan2(F.x, F.y) + sideTurn(c);
+  /** @param {Vec3} F  @param {number} yaw */
+  const ringElev = (F, yaw) => {
+    const tilt = surfaces.tilts.saturn, across = -Math.cos(yaw) * Math.sin(tilt);
+    const sunHeight = -(F.y * Math.sin(tilt) + F.z * Math.cos(tilt)) / Math.hypot(F.x, F.y, F.z);
+    const opening = Math.sin(18 * D2R) * Math.max(-1, Math.min(1, sunHeight * 12));
+    return Math.asin(opening / Math.hypot(across, Math.cos(tilt))) - Math.atan2(across, Math.cos(tilt));
+  };
   const yawHold = chapters.map(() => YAW), wide = chapters.map(() => 0), orbitFast = chapters.map(() => false);
+  /** @param {number} angle */
+  const shortestAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
   /** @param {number} a  @param {number} b  @param {number} t */
-  const turnTowards = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+  const turnTowards = (a, b, t) => a + shortestAngle(b - a) * t;
   /** @param {number} T  @param {number} dt */
   const updateOrbitViews = (T, dt) => chapters.forEach((c, k) => {
     const i = IDX[c.body];
     if (i === undefined) return;
     const fast = Math.abs(speed) >= 30 && TAU / periodDays[i] * Math.abs(speed) > 0.1;
-    if (fast && !orbitFast[k]) yawHold[k] = turnTowards(sunsideYaw(bodyPos(c.body, T)), yawHold[k], wide[k]);
+    if (fast && !orbitFast[k]) yawHold[k] = turnTowards(litYaw(c, bodyPos(c.body, T)), yawHold[k], wide[k]);
     orbitFast[k] = fast;
     wide[k] = reduced ? +fast : wide[k] + (+fast - wide[k]) * (1 - Math.exp(-dt * 2));
   });
@@ -315,14 +325,15 @@
     const a = anchorOf(c);
     const F = bodyPos(c.body, T);
     if (IDX[c.body] === undefined) return { F, zl: Math.log(distOf(c.body)), ax: a.x, ay: a.y, yaw: YAW, elev: ELEV };
+    const yaw = litYaw(c, F), low = c.body === "saturn" ? ringElev(F, yaw) : PLANET_ELEV;
     const w = wide[k], pan = w * w, pull = 1 - (1 - w) ** 3;
     const zlWide = Math.log(mapR(SEMI[c.body] * 1.15) * FL / (0.3 * Math.min(cw, ch)));
     return {
       F: { x: F.x * (1 - pan), y: F.y * (1 - pan), z: F.z * (1 - pan) },
       zl: Math.log(distOf(c.body)) * (1 - pull) + zlWide * pull,
       ax: a.x, ay: a.y,
-      yaw: orbitFast[k] ? yawHold[k] : turnTowards(sunsideYaw(F), yawHold[k], w),
-      elev: PLANET_ELEV + (ELEV - PLANET_ELEV) * w,
+      yaw: orbitFast[k] ? yawHold[k] : turnTowards(yaw, yawHold[k], w),
+      elev: low + (ELEV - low) * w,
     };
   };
 
@@ -337,7 +348,7 @@
      already-centred planet, never a last-moment sideways catch-up */
   let cam = { F: { x: 0, y: 0, z: 0 }, zl: Math.log(1000), ax: 0.5, ay: 0.5, yaw: YAW, elev: ELEV };
   const unit = x => Math.max(0, Math.min(1, x));
-  const sunSafeDist = () => SUNPX * BODY_SCALE * FL / (0.32 * Math.min(cw, ch));
+  const sunSafeDist = () => SUNPX * FL / (0.32 * Math.min(cw, ch));
   /** @param {{ F: Vec3, zl: number, ax: number, ay: number, yaw: number, elev: number }} v */
   const sunView = v => {
     const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), ce = Math.cos(v.elev), se = Math.sin(v.elev);
@@ -352,19 +363,19 @@
   const sunSize = v => {
     const { x, y, den } = sunView(v);
     if (den <= 0) return 0;
-    const R = SUNPX * BODY_SCALE * FL / den, sx = v.ax * cw + x * FL / den, sy = v.ay * ch - y * FL / den;
+    const R = SUNPX * FL / den, sx = v.ax * cw + x * FL / den, sy = v.ay * ch - y * FL / den;
     return Math.hypot(Math.max(0, -sx, sx - cw), Math.max(0, -sy, sy - ch)) < R ? R / Math.min(cw, ch) : 0;
   };
 
-  const flight = (A, B, k, f) => {
-    const fF = smooth(Math.max(0, Math.min(1, (f - 0.35) / 0.37)));  /* focus pan */
-    const g = smooth(f);                                             /* dolly, zero-slope ends */
+  const flight = (A, B, k, f, turn) => {
+    const fF = smooth(unit((f - 0.35) / 0.37));  /* focus pan */
+    const g = smooth(f);                         /* dolly, zero-slope ends */
     const out = {
       F: { x: A.F.x + (B.F.x - A.F.x) * fF, y: A.F.y + (B.F.y - A.F.y) * fF, z: A.F.z + (B.F.z - A.F.z) * fF },
       zl: A.zl + (B.zl - A.zl) * g,
       ax: A.ax + (B.ax - A.ax) * fF,
       ay: A.ay + (B.ay - A.ay) * fF,
-      yaw: A.yaw + Math.atan2(Math.sin(B.yaw - A.yaw), Math.cos(B.yaw - A.yaw)) * fF,
+      yaw: A.yaw + turn * fF,
       elev: A.elev + (B.elev - A.elev) * g,
     };
     /* dolly out to see both orbits mid-flight, then close in */
@@ -381,29 +392,46 @@
     return out;
   };
 
-  /** @param {number} c  @param {number} T */
-  const camFrom = (c, T) => {
+  const heading = { leg: -1, turn: 0, over: { peak: 0, value: 0 }, rise: { peak: 0, value: 0 } };
+  /** @param {number} c  @param {number} T  @param {number} [dt] */
+  const camFrom = (c, T, dt = 1) => {
     const k = Math.floor(c);
     const f = c - k;
     const A = camTargetOf(k, T);
     if (f < 1e-4 || k >= N - 1) return A;
     const B = camTargetOf(k + 1, T);
-    const out = flight(A, B, k, f);
+    const held = heading.leg === k;
+    const shortest = shortestAngle(B.yaw - A.yaw), near = shortest + TAU * Math.round((heading.turn - shortest) / TAU);
+    const turn = held && Math.abs(near) < 1.5 * Math.PI ? near : shortest;
     const fromSun = chapters[k].body === "sun";
-    const over = Math.max(...Array.from({ length: 49 }, (_, i) => sunCrowding(flight(A, B, k, i / 48)) * (fromSun ? smooth(unit(i / 48 / 0.4)) : 1)));
-    if (!over) return out;
-    const top = Math.max(Math.log(sunSafeDist()), flight(A, B, k, 0.5).zl);
-    const lifted = (rise, f) => {
-      const v = flight(A, B, k, f);
+    const out = flight(A, B, k, f, turn);
+    const path = Array.from({ length: 49 }, (_, i) => flight(A, B, k, i / 48, turn));
+    const highest = score => Math.max(...path.map((v, i) => score(v, i / 48)));
+    const ease = (last, target) => {
+      const peak = held ? Math.max(last.peak, target) : target;
+      return { peak, value: held ? last.value + (peak - last.value) * (1 - Math.exp(-dt * 5)) : target };
+    };
+    const crowding = highest((v, f) => sunCrowding(v) * (fromSun ? smooth(unit(f / 0.4)) : 1));
+    Object.assign(heading, { leg: (f > 0.001 && f < 0.999) ? k : -1, turn, over: ease(heading.over, crowding) });
+    const over = heading.over.value;
+    if (!over) {
+      heading.rise = { peak: 0, value: 0 };
+      return out;
+    }
+    const top = Math.max(Math.log(sunSafeDist()), flight(A, B, k, 0.5, turn).zl);
+    const sunward = fromSun ? 0 : -sideTurn(chapters[k]) * (1 - wide[k]);
+    const lifted = (rise, f, v) => {
       const zl = A.zl + (top - A.zl) * smooth(unit((f - 0.1) / 0.4)) + (B.zl - top) * smooth(unit((f - 0.5) / 0.35));
       const elev = v.elev + (88 * D2R - v.elev) * rise * smooth(unit(f / 0.2)) * (1 - smooth(unit((f - 0.55) / 0.4)));
-      return { ...v, zl: v.zl + (zl - v.zl) * over, elev: v.elev + (elev - v.elev) * over };
+      const yaw = v.yaw + sunward * over * smooth(unit(f / 0.3)) * (1 - smooth(unit((f - 0.35) / 0.37)));
+      return { ...v, yaw, zl: v.zl + (zl - v.zl) * over, elev: v.elev + (elev - v.elev) * over };
     };
-    const worst = rise => Math.max(...Array.from({ length: 49 }, (_, i) => sunSize(lifted(rise, i / 48))));
+    const worst = rise => highest((v, f) => sunSize(lifted(rise, f, v)));
     const limit = Math.max(0.32, worst(1));
     let [lo, hi] = [0, worst(0) <= limit ? 0 : 1];
     for (let i = 0; i < 10 && hi > 0; i++) worst((lo + hi) / 2) <= limit ? hi = (lo + hi) / 2 : lo = (lo + hi) / 2;
-    return lifted(hi, f);
+    heading.rise = ease(heading.rise, hi);
+    return lifted(heading.rise.value, f, out);
   };
 
   /* project a 3D AU point through warp → dolly camera → perspective divide */
@@ -431,16 +459,22 @@
     dCam = Math.min(maximum, Math.exp(cam.zl + zoomOffset));
   }
 
+  let readY = 0;
+  const chapterHeight = k => (bounds[k + 1] ?? bounds[k] + ch) - bounds[k];
   const resize = () => {
+    const line = readY + ch / 2, k = bounds.filter(b => b <= line).length - 1;
+    const share = readY > 0 && cw !== window.innerWidth && k >= 0 ? (line - bounds[k]) / chapterHeight(k) : null;
     cw = window.innerWidth;
     ch = window.innerHeight;
-    narrow = cw <= 780;
+    narrow = cw <= Math.min(780, ch);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = cw * dpr;
     canvas.height = ch * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     FL = 3 * Math.min(cw, ch);
+    surfaces.sunFraction = fracOf("sun");
     recalcCenters();
+    if (share !== null) window.scrollTo({ top: bounds[k] + share * chapterHeight(k) - ch / 2, behavior: "instant" });
     lastFrame = "";
   };
 
@@ -450,13 +484,8 @@
   const dateEl = /** @type {HTMLElement} */ (document.getElementById("solar-date"));
   const orbitSummary = /** @type {HTMLElement} */ (document.getElementById("orrery-summary"));
   const speedBtns = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".orrery__speeds button[data-speed]"))];
-  const planetBtns = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".orrery__planets button[data-goto]"))];
   const navLinks = [.../** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll(".site-head__nav--home a[href^='#']"))];
   const menuCurrent = /** @type {HTMLElement} */ (document.getElementById("site-menu-current"));
-  const gotoBtns = [
-    .../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".site-head__name[data-goto]")),
-    ...planetBtns,
-  ];
 
   const REALTIME = 1 / 86400;
   /** @param {HTMLElement} b */
@@ -478,25 +507,14 @@
 
   /** @param {Element} el */
   const flyTo = el => el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
-  gotoBtns.forEach(b => b.addEventListener("click", event => {
+  /** @type {HTMLAnchorElement} */ (document.querySelector(".site-head__name")).addEventListener("click", event => {
     /* Keep the anchor's native Cmd/Ctrl-click and context-menu behaviour so
        opening it in a new tab still loads /#top. */
-    if (event instanceof MouseEvent &&
-        (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
-
-    const sel = b.dataset.goto;
-    if (!sel) return;
-
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (sel === "#top") {
-      if (location.hash !== "#top") history.pushState(null, "", "#top");
-      window.scrollTo({ top: 0, left: 0, behavior: reduced ? "auto" : "smooth" });
-      return;
-    }
-
-    const t = document.querySelector(sel);
-    if (t) flyTo(t);
-  }));
+    if (location.hash !== "#top") history.pushState(null, "", "#top");
+    window.scrollTo({ top: 0, left: 0, behavior: reduced ? "auto" : "smooth" });
+  });
 
   /* ---------- pointer: drag rotates, a clean click flies to a planet ---------- */
   /** @typedef {Proj & { R: number }} ScreenPt */
@@ -519,8 +537,8 @@
   const chapterOfBody = body =>
     chapters.find(c => c.body === (body === 8 ? "sun" : EL[body].name.toLowerCase()));
 
-  let dragging = false, moved = 0, px0 = 0, py0 = 0, gestureActive = false;
-  let pinchDistance = 0, pinchAngle = 0, pinchX = 0, pinchY = 0;
+  let dragging = false, moved = 0, gestureActive = false, dragFrom = { x: 0, y: 0, spin: 0, lean: 0 };
+  let pinch = { distance: 1, angle: 0, x: 0, y: 0 };
   /** @type {Map<number, { x: number, y: number }>} */
   const pointers = new Map();
   /** @param {number} value */
@@ -529,17 +547,13 @@
     zoomTarget = Math.min(Math.max(0, limit), Math.max(chapters[zoomChapter]?.body === "sun" ? SUN_ZOOM_MIN : ZOOM_MIN, value));
   };
   const ZOOM_STEP = 0.28;
-  /** @type {HTMLElement} */ (document.getElementById("solar-zoom-in")).addEventListener("click", () => {
-    userSpun = true;
-    setZoom(zoomTarget - ZOOM_STEP);
-  });
-  /** @type {HTMLElement} */ (document.getElementById("solar-zoom-out")).addEventListener("click", () => {
-    userSpun = true;
-    setZoom(zoomTarget + ZOOM_STEP);
-  });
+  Object.entries({ "solar-zoom-in": -ZOOM_STEP, "solar-zoom-out": ZOOM_STEP }).forEach(([id, step]) =>
+    /** @type {HTMLElement} */ (document.getElementById(id)).addEventListener("click", () => {
+      userSpun = true;
+      setZoom(zoomTarget + step);
+    }));
   const pinchState = () => {
     const [a, b] = [...pointers.values()];
-    if (!a || !b) return null;
     return {
       distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
       angle: Math.atan2(b.y - a.y, b.x - a.x),
@@ -547,29 +561,23 @@
       y: (a.y + b.y) / 2,
     };
   };
-  /** @param {number} angle */
-  const shortestAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+  /** @param {{ x: number, y: number }} point */
+  const startDrag = ({ x, y }) => {
+    dragging = true;
+    dragFrom = { x, y, spin: spinTarget, lean: leanTarget };
+  };
   canvas.addEventListener("pointerdown", e => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
-      dragging = true;
+      startDrag(e);
       moved = 0;
       gestureActive = false;
-      px0 = e.clientX;
-      py0 = e.clientY;
     } else {
-      const pinch = pinchState();
-      if (pinch) {
-        gestureActive = true;
-        dragging = false;
-        moved = 10;
-        pinchDistance = pinch.distance;
-        pinchAngle = pinch.angle;
-        pinchX = pinch.x;
-        pinchY = pinch.y;
-        userSpun = true;
-        canvas.style.cursor = "grabbing";
-      }
+      pinch = pinchState();
+      gestureActive = userSpun = true;
+      dragging = false;
+      moved = 10;
+      canvas.style.cursor = "grabbing";
     }
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
   });
@@ -577,29 +585,23 @@
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size >= 2) {
       e.preventDefault();
-      const pinch = pinchState();
-      if (!pinch) return;
-      setZoom(zoomTarget + Math.log(pinchDistance / pinch.distance));
-      spinTarget += shortestAngle(pinch.angle - pinchAngle);
-      spinTarget += (pinch.x - pinchX) * 0.0025;
-      leanTarget += (pinch.y - pinchY) * 0.004;
-      pinchDistance = pinch.distance;
-      pinchAngle = pinch.angle;
-      pinchX = pinch.x;
-      pinchY = pinch.y;
+      const next = pinchState();
+      setZoom(zoomTarget + Math.log(pinch.distance / next.distance));
+      spinTarget += shortestAngle(next.angle - pinch.angle) + (next.x - pinch.x) * 0.0025;
+      leanTarget += (next.y - pinch.y) * 0.004;
+      pinch = next;
       return;
     }
     if (dragging) {
-      const dx = e.clientX - px0, dy = e.clientY - py0;
-      moved += Math.abs(dx) + Math.abs(dy);
+      const dx = e.clientX - dragFrom.x, dy = e.clientY - dragFrom.y;
+      const turn = e.pointerType === "touch" && Math.abs(dy) > Math.abs(dx) ? 0 : 0.006;
+      moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
       if (moved > 4) {
         userSpun = true;
-        spinTarget += dx * 0.006;
-        leanTarget += dy * 0.006;
+        spinTarget = dragFrom.spin + dx * turn;
+        leanTarget = dragFrom.lean + dy * turn;
         canvas.style.cursor = "grabbing";
       }
-      px0 = e.clientX;
-      py0 = e.clientY;
     } else {
       hover = nearest(e.clientX, e.clientY);
       canvas.style.cursor = hover >= 0 ? "pointer" : "grab";
@@ -607,19 +609,14 @@
   });
   /** @param {PointerEvent} e */
   const endDrag = e => {
-    const wasTracked = pointers.has(e.pointerId);
-    pointers.delete(e.pointerId);
-    if (!wasTracked) return;
+    if (!pointers.delete(e.pointerId)) return;
     if (pointers.size > 0) {
-      const remaining = pointers.values().next().value;
-      px0 = remaining.x;
-      py0 = remaining.y;
-      dragging = true;
+      startDrag(pointers.values().next().value);
       return;
     }
     dragging = false;
     canvas.style.cursor = "grab";
-    if (!gestureActive && moved <= 4 && e.clientX !== undefined) {
+    if (!gestureActive && moved <= 4) {
       const i = nearest(e.clientX, e.clientY);
       const c = i >= 0 && chapterOfBody(i);
       if (c) flyTo(c.el);
@@ -628,6 +625,7 @@
   };
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", e => {
+    if (dragging) [spinTarget, leanTarget] = [dragFrom.spin, dragFrom.lean];
     pointers.delete(e.pointerId);
     if (!pointers.size) {
       dragging = false;
@@ -646,6 +644,7 @@
   }, { passive: false });
   canvas.addEventListener("gesturechange", e => {
     e.preventDefault();
+    if (pointers.size) return;
     setZoom(zoomTarget + Math.log(nativeScale / e.scale));
     spinTarget += (e.rotation - nativeRotation) * D2R;
     nativeScale = e.scale;
@@ -694,13 +693,33 @@
     ctx.fillRect(0, 0, cw, ch);
   };
 
+  const sky = document.createElement("canvas");
+  let skyKey = "", lastSkyKey = "";
+  /** @param {number} weight */
+  const drawSky = weight => {
+    const key = [yaw, elev, cw, ch, dpr, weight, backdrop.complete].join();
+    if (key === skyKey) {
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(sky, 0, 0, cw, ch);
+      return;
+    }
+    drawBackdrop();
+    drawHeroScrim(weight);
+    if (key === lastSkyKey) {
+      [sky.width, sky.height] = [canvas.width, canvas.height];
+      /** @type {CanvasRenderingContext2D} */ (sky.getContext("2d")).drawImage(canvas, 0, 0);
+      skyKey = key;
+    }
+    lastSkyKey = key;
+  };
+
   /** @param {number} x  @param {number} y  @param {number} R */
   const drawSunGlare = (x, y, R) => {
     const reach = 4.7;
     const glare = ctx.createRadialGradient(x, y, R, x, y, R * reach);
     for (let k = 0; k <= 12; k++) {
       const t = k / 12;
-      glare.addColorStop(t, `rgba(255, 190, 128, ${0.4 * Math.pow(1 + t * (reach - 1), -1.8) * (1 - t * t)})`);
+      glare.addColorStop(t, `rgba(255, 150, 70, ${0.5 * Math.pow(1 + t * (reach - 1), -2.8) * (1 - t * t)})`);
     }
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -710,7 +729,6 @@
   };
 
   function drawOrbits(focusIdx) {
-    const orbitGold = "oklch(78% 0.115 82)";
     /* orbit paths, pen up where they pass behind the camera */
     for (let i = 0; i < EL.length; i++) {
       ctx.beginPath();
@@ -721,13 +739,10 @@
         pen ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y);
         pen = true;
       }
-      ctx.strokeStyle = i === focusIdx
-        ? "color-mix(in oklab, " + orbitGold + " 78%, transparent)"
-        : "color-mix(in oklab, " + orbitGold + " 38%, transparent)";
+      ctx.strokeStyle = `color-mix(in oklab, oklch(78% 0.115 82) ${i === focusIdx ? 78 : 38}%, transparent)`;
       ctx.lineWidth = i === focusIdx ? 1.35 : 1;
       ctx.stroke();
     }
-
   }
 
   /** @param {Vec3} pt  @returns {number[]} */
@@ -744,20 +759,23 @@
     const bodies = EL.map((p, i) => {
       const pos = positionAt(p, T);
       const s = project(pos);
-      const R = p.px * BODY_SCALE * s.s;
+      const R = p.px * s.s;
       screenPos[i] = { ...s, R };
       return { sun: false, i, p, s, R, light: sunlightAt(pos) };
     });
     const sunS = project({ x: 0, y: 0, z: 0 });
-    const sunR = SUNPX * BODY_SCALE * sunS.s;
+    const sunR = SUNPX * sunS.s;
     sunPos = { ...sunS, R: sunR };
     bodies.push({ sun: true, i: -1, p: null, s: sunS, R: sunR, light: [0, 0, 1] });
-    bodies.sort((a, b) => a.s.zd - b.s.zd);
-
-    return bodies;
+    return bodies.sort((a, b) => a.s.zd - b.s.zd);
   }
 
-  function drawPlanet(b, focusBody, focusIdx, ink, muted) {
+  const labelX = (name, x, gap) => {
+    const width = ctx.measureText(name).width;
+    return x + gap + width > cw ? x - gap - width : x + gap;
+  };
+
+  function drawPlanet(b, focusBody, focusIdx) {
     const showAll = focusBody === "system" || Math.min(cw, ch) > 500;
     const { i, s, R, light } = b;
     const p = /** @type {(typeof EL)[number]} */ (b.p);
@@ -770,7 +788,7 @@
     const overSun = Math.hypot(s.x - sunPos.x, s.y - sunPos.y) < sunPos.R + 14;
     if (R < 60 && !overSun && focusBody !== "sun" && (showAll || [focusIdx, hover].includes(i))) {
       ctx.fillStyle = hover === i || i === focusIdx ? ink : muted;
-      ctx.fillText(name, s.x + R + 6, s.y + 3.5);
+      ctx.fillText(name, labelX(name, s.x, R + 6), s.y + 3.5);
     }
   }
 
@@ -780,9 +798,8 @@
     const focusIdx = IDX[focusBody] ?? -1;
     const heroWeight = Math.max(0, 1 - c);
     basis = { cyaw: Math.cos(yaw), syaw: Math.sin(yaw), se: Math.sin(elev), ce: Math.cos(elev) };
-    drawBackdrop();
+    drawSky(heroWeight);
     if (!canvas.classList.contains("is-lit") && Object.keys(surfaces.maps).length) canvas.classList.add("is-lit");
-    drawHeroScrim(heroWeight);
     ctx.globalAlpha = 1 - 0.6 * heroWeight;
     drawOrbits(focusIdx);
     ctx.globalAlpha = 1;
@@ -791,7 +808,7 @@
     surfaces.prerender(ctx, bodies.map(b => b.sun ? ["sun", b.s.x, b.s.y, b.R] : [b.p.name.toLowerCase(), b.s.x, b.s.y, b.R, b.light]), yaw, elev, dpr);
     for (const b of bodies) {
       if (!b.sun) {
-        drawPlanet(b, focusBody, focusIdx, ink, muted);
+        drawPlanet(b, focusBody, focusIdx);
         continue;
       }
       if (surfaces.photosphere && surfaces.maps.sun) drawSunGlare(b.s.x, b.s.y, b.R);
@@ -806,15 +823,22 @@
   }
 
   /* ---------- loop ---------- */
-  /** @type {number | null} */
-  let cSm = null;
+  let cSm = 0;
   let prev = performance.now();
-  let activePlanet = -1;
+  let asleep = false;
+  function wake() {
+    if (!asleep) return;
+    asleep = false;
+    requestAnimationFrame(now => {
+      prev = now - 1000 / 60;
+      tick(now);
+    });
+  }
   let renderTime = 0, qualityFrames = 0;
   let qualityState = "";
   let lastFrame = "";
   let stillFrames = 0, movingScale = 0;
-  const frameKey = c => [c, yaw, elev, dCam, cw, ch, cam.ax, cam.ay, surfaces.ready, surfaces.renderScale, surfaces.revision, surfaces.clock >= surfaces.detailAfter, !!surfaces.flares, !!surfaces.customSun, !!surfaces.pedro, backdrop.complete, !!ringPixels, hover, simMs].join();
+  const frameKey = c => [c, yaw, elev, dCam, cw, ch, cam.ax, cam.ay, surfaces.ready, surfaces.renderScale, surfaces.revision, surfaces.clock >= surfaces.detailAfter, !!surfaces.flares, !!surfaces.customSun, !!surfaces.pedro, backdrop.complete, !!ringPixels, hover, simMs, spinTarget, zoomOffset.toFixed(12)].join();
   const renderFrame = (T, c) => {
     const still = speed === 0 && surfaces.ready && !surfaces.detailProgram && frameKey(c) === lastFrame;
     stillFrames = still ? stillFrames + 1 : 0;
@@ -837,28 +861,19 @@
     else if (renderTime < 12) surfaces.renderScale = Math.min(1, surfaces.renderScale + 0.05);
     qualityFrames = 0;
   };
-  /** @param {string} id */
-  const navTargetFor = id => ({
-    digits: "#digits",
-    chess: "#digits",
-    maze: "#digits",
-    projects: "#projects",
-    experience: "#projects",
-    background: "#background",
-    research: "#research",
-    contact: "#contact",
-  })[id] || "";
+  /** @type {Record<string, string>} */
+  const navGroups = { chess: "digits", maze: "digits", experience: "projects" };
   /** @param {number} index */
   const updateChapterNav = index => {
     const chapter = chapters[index];
-    const target = navTargetFor(chapter.el.id);
+    const target = `#${navGroups[chapter.el.id] ?? chapter.el.id}`;
     let activeLabel = chapter.body === "sun" ? "Home" : "Sections";
     document.documentElement.classList.toggle("is-hero", chapter.body === "sun");
     navLinks.forEach(link => {
       const active = link.getAttribute("href") === target;
       if (active) {
         link.setAttribute("aria-current", "location");
-        activeLabel = link.dataset.label || link.textContent?.trim() || activeLabel;
+        activeLabel = link.textContent.trim();
       } else {
         link.removeAttribute("aria-current");
       }
@@ -871,19 +886,19 @@
     prev = now;
     simMs += dt * speed * 86400000;
     if (!reduced && speed !== 0) surfaces.time += dt;
-    Object.assign(surfaces, { days: simMs / 86400000 + 2440587.5 - 2451545.0, speed, clock: now / 1000 });
+    Object.assign(surfaces, { days: daysSinceJ2000(simMs), speed, clock: now / 1000 });
     const T = centuries(simMs);
 
+    readY = window.scrollY;
     const cRaw = chapterAt();
     surfaces.detailBody = chapters[Math.round(cRaw)].body;
-    if (cSm === null) cSm = cRaw;
     /* a jump this big is an anchor navigation or a late layout shift, not a
        scroll: snap, so the camera never flies through every planet to get
        there. A smooth in-page scroll moves well under a chapter per frame. */
     if (reduced || Math.abs(cRaw - cSm) > 1.2) cSm = cRaw;
     else cSm += (cRaw - cSm) * (1 - Math.exp(-dt * 3.2));
     updateOrbitViews(T, dt);
-    cam = camFrom(cSm, T);
+    cam = camFrom(cSm, T, dt);
     const activeChapter = Math.round(cSm);
     if (activeChapter !== zoomChapter) {
       zoomChapter = activeChapter;
@@ -902,28 +917,26 @@
 
     if (chapters[activeChapter].body === "system" && !userSpun && !dragging && !reduced) spinTarget += dt * 0.02;
 
-    const planet = Math.round(cRaw);
-    if (planet !== activePlanet) {
-      activePlanet = planet;
-      planetBtns.forEach((b, i) => b.classList.toggle("is-active", i === planet));
-    }
-
     renderFrame(T, cSm);
+    const planet = Math.round(cRaw);
     surfaces.updateTextures([planet, planet + 1, planet - 1].filter(k => chapters[k]).map(k => chapters[k].body));
-    requestAnimationFrame(tick);
+    const waiting = surfaces.uploads.length || [surfaces.detailAfter, ...Object.values(surfaces.retryAfter)].some(time => time > surfaces.clock);
+    asleep = stillFrames > 0 && surfaces.renderScale === 1 && frameKey(cSm) === lastFrame && !waiting;
+    if (!asleep) requestAnimationFrame(tick);
   };
 
   resize();
   window.addEventListener("resize", resize);
-  if (window.ResizeObserver) new ResizeObserver(recalcCenters).observe(document.body);
+  new ResizeObserver(() => { recalcCenters(); wake(); }).observe(document.body);
   window.addEventListener("scroll", () => { surfaces.detailAfter = performance.now() / 1000 + 0.18; }, { passive: true });
+  ["scroll", "resize", "load", "click"].forEach(type => window.addEventListener(type, wake, { passive: true }));
+  ["pointermove", "pointerup", "pointercancel", "pointerleave", "gesturechange", "wheel"].forEach(type => canvas.addEventListener(type, wake, { passive: true }));
+  [backdrop, ringMap].forEach(image => image.addEventListener("load", wake));
   const settle = () => {
     cSm = chapterAt();
     cam = camFrom(cSm, centuries(simMs));
     updateCameraDistance();
   };
-  recalcCenters();
-  settle();
   /* styles.css sets scroll-behavior: smooth, so the browser's own jump to a
      fragment animated up from the top, dragged the camera through every
      planet, and was still moving when the load handler jumped, carrying the
@@ -955,7 +968,7 @@
   /** @type {any} */ (window).orrery = {
     date: () => new Date(simMs),
     view: () => ({ yaw, elevDeg: elev / D2R, camDist: dCam, zoom: Math.exp(-zoomOffset) }),
-    scale: () => ({ mercurySunDiameters: mapR(0.38709927) / (2 * SUNPX * BODY_SCALE) }),
+    scale: () => ({ mercurySunDiameters: mapR(0.38709927) / (2 * SUNPX) }),
     chapter: () => chapterAt(),
     /** @param {string} name */
     screen: name => name === "sun" ? sunPos : screenPos[IDX[String(name).toLowerCase()]],

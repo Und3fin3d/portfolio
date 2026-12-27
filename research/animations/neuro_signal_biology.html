@@ -7,19 +7,7 @@
   <title>What happens at a synapse?</title>
   <link rel="stylesheet" href="../demo-nav.css?v=20260910-space">
   <style>
-    :root {
-      color-scheme: light;
-      --background: #f4f4f2;
-      --paper: #ffffff;
-      --ink: #202124;
-      --muted: #62666d;
-      --line: #d8dadd;
-      --pre: #b75b27;
-      --synapse: #2674a8;
-      --voltage: #4c7d46;
-      --spike: #b52d32;
-      --threshold: #8c6b19;
-    }
+    :root { color-scheme: light; }
 
     * { box-sizing: border-box; }
 
@@ -68,7 +56,7 @@
     }
 
     .controls > *, .workspace > *, section { min-width: 0; }
-    .status, .section-note, .step, .legend { overflow-wrap: anywhere; }
+    .status, .step, .legend { overflow-wrap: anywhere; }
 
     button {
       border: 1px solid #aeb2b7;
@@ -135,8 +123,6 @@
       font-size: 16px;
     }
 
-    .status strong { display: inline-block; margin-right: 5px; }
-
     .workspace {
       display: grid;
       grid-template-columns: minmax(350px, .85fr) minmax(500px, 1.35fr);
@@ -150,12 +136,6 @@
       padding: 17px;
     }
 
-    .section-note {
-      color: var(--muted);
-      font-size: 14px;
-      margin-bottom: 12px;
-    }
-
     .anatomy svg {
       display: block;
       width: 100%;
@@ -167,20 +147,6 @@
       font-family: Arial, Helvetica, sans-serif;
       font-size: 14px;
       fill: var(--ink);
-    }
-
-    .diagram-small {
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 12px;
-      fill: var(--muted);
-    }
-
-    .signal-dot, .transmitter, .ion-flow, .output-dot {
-      opacity: 0;
-    }
-
-    .cell-fill {
-      transition: fill 120ms linear;
     }
 
     .scope {
@@ -210,33 +176,6 @@
       align-items: center;
       gap: 7px;
     }
-
-    details.technical-details {
-      margin: 14px 0 18px;
-      border: 1px solid var(--line);
-      background: var(--paper);
-    }
-
-    details.technical-details summary {
-      display: flex;
-      min-height: 44px;
-      align-items: center;
-      padding: 0 14px;
-      color: var(--synapse);
-      cursor: pointer;
-      font-weight: bold;
-    }
-
-    .technical-content {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      padding: 0 14px 14px;
-    }
-
-    .technical-content h3 { margin: 0 0 5px; font-size: 15px; }
-    .technical-content p { color: var(--muted); font-size: 14px; }
-    .technical-content p + p { margin-top: 8px; }
 
     .swatch {
       display: inline-block;
@@ -288,95 +227,7 @@
       font-size: 13px;
     }
 
-    .answer {
-      margin-top: 18px;
-      padding: 18px;
-      background: var(--paper);
-      border: 1px solid var(--line);
-    }
-
-    .answer-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-      margin-top: 12px;
-    }
-
-    .answer h3 {
-      margin: 0 0 5px;
-      font-size: 16px;
-    }
-
-    .answer p {
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .project-note {
-      margin-top: 18px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .project-note strong { color: var(--ink); }
-
     [hidden] { display: none !important; }
-
-
-
-
-
-    .d-step { font-family: Arial, Helvetica, sans-serif; font-size: 12px; fill: var(--muted); }
-    .d-num { font-family: Arial, Helvetica, sans-serif; font-size: 12px; fill: var(--ink); font-variant-numeric: tabular-nums; }
-
-    .anatomy.scene svg { min-height: 0; }
-
-    .readout {
-      display: block;
-      margin: 4px 0 7px;
-      font-size: 17px;
-      font-weight: bold;
-      font-variant-numeric: tabular-nums;
-    }
-    .readout.inward { color: var(--synapse); }
-    .readout.outward { color: var(--pre); }
-    .readout.up { color: var(--spike); }
-    .readout.down { color: var(--voltage); }
-    .readout.none { color: var(--muted); }
-
-    .symbol { display: block; margin-top: 8px; color: #9498a0; font-size: 12px; }
-
-
-    #currentScope { height: 330px; }
-
-    .trace-note { margin-top: 11px; color: var(--muted); font-size: 13px; }
-
-    .group-label {
-      flex-basis: 100%;
-      margin-bottom: -4px;
-      color: var(--ink);
-      font-size: 13px;
-      font-weight: bold;
-    }
-
-    .group-label span { font-weight: normal; color: var(--muted); }
-
-    .nernst {
-      flex-basis: 100%;
-      padding: 8px 11px;
-      background: #f2f4f2;
-      border-left: 3px solid var(--voltage);
-      color: var(--ink);
-      font-size: 13.5px;
-      line-height: 1.55;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .nernst em { color: var(--muted); font-style: normal; }
-
-    .controls.group { border-bottom: 0; padding-bottom: 4px; }
-    .controls.group + .controls.group { border-top: 0; margin-top: 0; padding-top: 4px; }
-    .controls.group.last { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 
     @media (max-width: 900px) {
       .workspace { grid-template-columns: 1fr; }
@@ -385,9 +236,7 @@
       .step-list { grid-template-columns: 1fr; }
       .step { min-height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
       .step:last-child { border-bottom: 0; }
-      .answer-grid { grid-template-columns: 1fr; }
       canvas { height: 460px; }
-      #currentScope { height: 300px; }
     }
 
     @media (max-width: 520px) {
@@ -397,15 +246,14 @@
       .segmented button { flex: 1 1 0; padding-inline: 8px; }
       label { flex-basis: 100%; }
       input[type="range"] { flex: 1 1 auto; min-width: 0; }
-      .technical-content { grid-template-columns: 1fr; }
     }
 
     @media (prefers-reduced-motion: reduce) {
       * { scroll-behavior: auto !important; }
     }
   </style>
-  <link rel="stylesheet" href="../mobile-demo.css?v=20260910-landscape4">
-  <link rel="stylesheet" href="../demo-theme.css?v=20260910-landscape4"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20260910-landscape4"></script>
+  <link rel="stylesheet" href="../mobile-demo.css?v=20261225-tidy">
+  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20261226-neurons"></script>
 <script src="../demo-input.js?v=20260910-waveform"></script>
 </head>
 <body data-demo="biology">
@@ -442,8 +290,6 @@
     </label>
   </div>
 
-
-
   <div class="status" id="status" aria-live="polite">Press Play to begin.</div>
 
   <div class="workspace">
@@ -463,7 +309,6 @@
 <path id="receivingPath" d="M220 353 C219 400 211 445 220 471" stroke="var(--voltage)" stroke-width="6" fill="none"/>
 <path id="postPath" d="M254 517 C309 532 358 574 422 603" stroke="var(--voltage)" stroke-width="6" fill="none"/>
 <g class="diagram-label"><text id="firstLabel" x="276" y="65" font-weight="bold">First neuron</text><text id="axonLabel" x="279" y="179">Axon</text><text id="terminalLabel" x="287" y="246">Terminal</text><text id="gapLabel" x="287" y="314">Synaptic gap</text><text id="channelLabel" x="287" y="349">Ion channels</text><text id="dendriteLabel" x="28" y="397">Dendrite</text><text id="receiverLabel" x="24" y="633" font-weight="bold">Receiving neuron</text><text id="outputLabel" x="328" y="633">Output axon</text></g>
-<circle id="preDot" r="8"/><circle id="postDot" r="8"/><g id="transmitters"></g><g id="ions"></g>
 </svg>
     </section>
 
@@ -519,152 +364,11 @@
 
 <script>
 (() => {
-  function seeded(seed) {
-    let value = seed >>> 0;
-    return () => {
-      value = (value + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(value ^ (value >>> 15), 1 | value);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function taperedPath(points, startWidth, endWidth) {
-    const left = [];
-    const right = [];
-    for (let i = 0; i < points.length; i++) {
-      const previous = points[Math.max(0, i - 1)];
-      const next = points[Math.min(points.length - 1, i + 1)];
-      let dx = next[0] - previous[0];
-      let dy = next[1] - previous[1];
-      const length = Math.hypot(dx, dy) || 1;
-      dx /= length;
-      dy /= length;
-      const fraction = i / Math.max(1, points.length - 1);
-      const half = (startWidth + (endWidth - startWidth) * fraction) / 2;
-      left.push([points[i][0] - dy * half, points[i][1] + dx * half]);
-      right.push([points[i][0] + dy * half, points[i][1] - dx * half]);
-    }
-    right.reverse();
-    const format = list => list.map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L");
-    return "M" + format(left) + " L" + format(right) + " Z";
-  }
-
-  // A neurite segment: a slightly curved polyline that drifts with the random
-  // walk so branches never look like straight rays.
-  function neurite(x, y, angle, length, steps, rng, curl) {
-    const points = [[x, y]];
-    let direction = angle;
-    for (let i = 0; i < steps; i++) {
-      direction += (rng() - 0.5) * curl;
-      const step = length / steps;
-      const last = points[points.length - 1];
-      points.push([last[0] + Math.cos(direction) * step, last[1] + Math.sin(direction) * step]);
-    }
-    return { points, endAngle: direction };
-  }
-
-  function dendriteTree(x, y, angle, length, width, depth, rng, output) {
-    const segment = neurite(x, y, angle, length, 7, rng, 0.34);
-    const endWidth = Math.max(0.7, width * 0.55);
-    output.push(taperedPath(segment.points, width, endWidth));
-    if (depth <= 0) return;
-    const tip = segment.points[segment.points.length - 1];
-    const spread = 0.42 + rng() * 0.3;
-    const children = depth > 1 ? 2 : (rng() > 0.35 ? 2 : 1);
-    for (let i = 0; i < children; i++) {
-      const side = children === 1 ? (rng() - 0.5) * 0.6 : (i === 0 ? -spread : spread);
-      dendriteTree(tip[0], tip[1], segment.endAngle + side, length * (0.62 + rng() * 0.18), endWidth, depth - 1, rng, output);
-    }
-  }
-
-  // Closed Catmull-Rom outline: an irregular soma that bulges where dendrites
-  // leave it, rather than a circle or an ellipse.
-  function somaPath(cx, cy, radius, angles, rng) {
-    const count = 26;
-    const points = [];
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
-      let bulge = 0;
-      angles.forEach(a => {
-        let difference = Math.abs(((angle - a + Math.PI) % (Math.PI * 2)) - Math.PI);
-        bulge = Math.max(bulge, Math.exp(-Math.pow(difference / 0.34, 2)));
-      });
-      const r = radius * (0.88 + 0.05 * Math.sin(i * 2.3) + (rng() - 0.5) * 0.07 + 0.26 * bulge);
-      points.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.92]);
-    }
-    let d = "M" + points[0][0].toFixed(2) + " " + points[0][1].toFixed(2);
-    for (let i = 0; i < count; i++) {
-      const p0 = points[(i - 1 + count) % count];
-      const p1 = points[i];
-      const p2 = points[(i + 1) % count];
-      const p3 = points[(i + 2) % count];
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += " C" + c1[0].toFixed(2) + " " + c1[1].toFixed(2) + "," + c2[0].toFixed(2) + " " + c2[1].toFixed(2) + "," + p2[0].toFixed(2) + " " + p2[1].toFixed(2);
-    }
-    return d + " Z";
-  }
-
-  function bezierPoints(p0, p1, p2, p3, count) {
-    const points = [];
-    for (let i = 0; i <= count; i++) {
-      const t = i / count;
-      const u = 1 - t;
-      points.push([
-        u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
-        u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]
-      ]);
-    }
-    return points;
-  }
-
-  const NS = "http://www.w3.org/2000/svg";
-
-  function node(name, attributes, parent) {
-    const element = document.createElementNS(NS, name);
-    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
-    if (parent) parent.appendChild(element);
-    return element;
-  }
-
-  function label(x, y, text, className, parent) {
-    const element = node("text", { x, y, class: className }, parent);
-    element.textContent = text;
-    return element;
-  }
-
-  // Multipolar neuron: irregular soma, several tapering branched dendrites, one
-  // axon leaving a distinct hillock.
-  function drawNeuron(parent, options) {
-    const rng = seeded(options.seed);
-    const group = node("g", {}, parent);
-    const dendritePaths = [];
-    options.dendriteAngles.forEach(angle => {
-      const start = [
-        options.cx + Math.cos(angle) * options.radius * 0.85,
-        options.cy + Math.sin(angle) * options.radius * 0.8
-      ];
-      dendriteTree(start[0], start[1], angle, options.dendriteLength * (0.8 + rng() * 0.45), options.radius * 0.34, 2, rng, dendritePaths);
-    });
-    dendritePaths.forEach(d => node("path", { d, fill: options.fill, stroke: options.stroke, "stroke-width": 1.1, "stroke-linejoin": "round" }, group));
-
-    node("path", {
-      d: somaPath(options.cx, options.cy, options.radius, options.dendriteAngles.concat([options.axonAngle]), seeded(options.seed + 7)),
-      fill: options.fill,
-      stroke: options.stroke,
-      "stroke-width": 2.2
-    }, group);
-    node("ellipse", { cx: options.cx + options.radius * 0.05, cy: options.cy, rx: options.radius * 0.42, ry: options.radius * 0.36, fill: "var(--demo-paper)", stroke: options.stroke, "stroke-width": 1.4 }, group);
-    node("circle", { cx: options.cx + options.radius * 0.12, cy: options.cy + options.radius * 0.05, r: options.radius * 0.13, fill: options.stroke, opacity: .55 }, group);
-    return group;
-  }
-
+  const { node, drawNeuron } = DemoDrawing;
   drawNeuron(document.getElementById('firstNeuron'), {seed:11,cx:130,cy:108,radius:28,dendriteAngles:[-2.8,-2.1,-1.35,-.5,2.5],axonAngle:.6,dendriteLength:32,fill:'var(--demo-input-soft)',stroke:'var(--demo-input)'});
   const biologicalReceiver = drawNeuron(document.getElementById('secondNeuron'), {seed:29,cx:220,cy:500,radius:34,dendriteAngles:[-2.6,-1.95,-.55,2.5,1.6],axonAngle:.35,dendriteLength:40,fill:'var(--demo-neuron-soft)',stroke:'var(--demo-voltage)'});
   biologicalReceiver.querySelector('path:last-of-type').id = 'receivingCell';
   const canvas = document.getElementById("scope");
-  const context = canvas.getContext("2d");
   const speedSlider = document.getElementById("speed");
   const speedOut = document.getElementById("speedOut");
   const frequencySlider = document.getElementById("frequency");
@@ -680,27 +384,18 @@
   const status = document.getElementById("status");
   const prePath = document.getElementById("prePath");
   const postPath = document.getElementById("postPath");
-  const preDot = document.getElementById("preDot");
-  const postDot = document.getElementById("postDot");
-  const transmitters = [...document.querySelectorAll(".transmitter")];
-  const ions = [...document.querySelectorAll(".ion-flow")];
   const receivingCell = document.getElementById("receivingCell");
   const receivingPath = document.getElementById("receivingPath");
   const diagram = document.getElementById("diagram");
   const steps = [...document.querySelectorAll(".step")];
-  const svgNamespace = "http://www.w3.org/2000/svg";
-  const eventLayer = document.createElementNS(svgNamespace, "g");
-  eventLayer.setAttribute("aria-hidden", "true");
-  diagram.appendChild(eventLayer);
+  const eventLayer = node("g", { "aria-hidden": "true" }, diagram);
 
   const colours = {
     pre: DemoTheme.colour('input'),
     synapse: DemoTheme.colour('current'),
     voltage: DemoTheme.colour('voltage'),
     spike: DemoTheme.colour('spike'),
-    threshold: DemoTheme.colour('threshold'),
-    grid: DemoTheme.colour('grid'),
-    text: DemoTheme.colour('muted')
+    threshold: DemoTheme.colour('threshold')
   };
 
   const firingLevel = 4;
@@ -729,30 +424,14 @@
   }
   function resizeCanvas() { diagramLayout(); drawGraphs(lastRenderedProgress); updateDiagram(lastRenderedProgress,lastDiagramStep); }
   function synapseCircle(x,y,radius,fill) {
-    return compactDiagram?makeCircle(13+.85*x,.85*y,radius*.85,fill):makeCircle(x,y,radius,fill);
+    return compactDiagram?drawCircle(13+.85*x,.85*y,radius*.85,fill):drawCircle(x,y,radius,fill);
   }
 
   function timeline() {
-    if (scenario === "single") {
-      return {
-        min: -5,
-        max: 10,
-        pulseTimes: [0],
-        interval: null
-      };
-    }
+    if (scenario === "single") return { min: -5, max: 10, pulseTimes: [0] };
     const interval = 1000 / Number(frequencySlider.value);
     const pulseTimes = Array.from({ length: 12 }, (_, index) => index * interval);
-    return {
-      min: -5,
-      max: pulseTimes.at(-1) + 30,
-      pulseTimes,
-      interval
-    };
-  }
-
-  function nerveSpike(t) {
-    return DemoInputSpike(t);
+    return { min: -5, max: pulseTimes.at(-1) + 30, pulseTimes };
   }
 
   function synapticCurrent(t) {
@@ -762,24 +441,12 @@
     return rise * Math.exp(-age / 1.65);
   }
 
-  function responseKey() {
-    const range = timeline();
-    return [
-      range.min,
-      range.max,
-      range.pulseTimes.join(","),
-      strengthSlider.value,
-      kindSelect.value
-    ].join("|");
-  }
-
   // A leaky integrate-and-fire receiver. Synaptic current charges the cell.
   // Voltage leaks towards rest. An output spike resets the voltage, so later
   // inputs must build it up again. This permits one output for every second
   // input and uneven output gaps without scripting a firing pattern.
   function responseTrace() {
-    const key = responseKey();
-    if (responseCache && responseCache.key === key) return responseCache;
+    if (responseCache) return responseCache;
 
     const range = timeline();
     const pulses = range.pulseTimes;
@@ -801,7 +468,7 @@
       let current = 0, pre = 0;
       pulses.forEach(pulseTime => {
         current += synapticCurrent(t - pulseTime) * strength * sign;
-        pre += nerveSpike(t - pulseTime);
+        pre += DemoInputSpike(t - pulseTime);
       });
       if(t-lastSpike<refractoryPeriod) voltage=0;
       else voltage += (-voltage / membraneTimeConstant + current * currentToVoltage) * timeStep;
@@ -818,50 +485,17 @@
       }
     }
 
-    responseCache = { key, times, voltages, currents, inputs, spikeTimes, voltageMin:voltages.reduce((a,b)=>Math.min(a,b),0) };
+    responseCache = { times, voltages, currents, inputs, spikeTimes, voltageMin:voltages.reduce((a,b)=>Math.min(a,b),0) };
     return responseCache;
   }
 
   function receivingVoltageAt(t) {
-    const trace = responseTrace();
-    if (t <= trace.times[0]) return trace.voltages[0];
-    if (t >= trace.times.at(-1)) return trace.voltages.at(-1);
-    const step = trace.times[1] - trace.times[0];
-    const position = (t - trace.times[0]) / step;
-    const lower = Math.max(0, Math.min(trace.times.length - 2, Math.floor(position)));
-    const fraction = position - lower;
-    return trace.voltages[lower] * (1 - fraction) + trace.voltages[lower + 1] * fraction;
-  }
-
-  function signalValues(t) {
-    const strength = Number(strengthSlider.value);
-    const inhibitory = kindSelect.value === "inh";
-    const currentSign = inhibitory ? -0.65 : 1;
-    const pulses = timeline().pulseTimes;
-    let pre = 0;
-    let current = 0;
-    let voltage = 0;
-    pulses.forEach(pulseTime => {
-      const age = t - pulseTime;
-      pre += nerveSpike(age);
-      current += synapticCurrent(age) * strength * currentSign;
-    });
-    voltage = receivingVoltageAt(t);
-    return {
-      pre,
-      current,
-      voltage
-    };
-  }
-
-  function findSpikeTimes() {
-    if (kindSelect.value !== "exc") return null;
-    return responseTrace().spikeTimes;
-  }
-
-  function willFire() {
-    const spikeTimes = findSpikeTimes();
-    return spikeTimes && spikeTimes.length > 0;
+    const { times, voltages } = responseTrace();
+    if (t <= times[0]) return voltages[0];
+    if (t >= times.at(-1)) return voltages.at(-1);
+    const position = (t - times[0]) / (times[1] - times[0]);
+    const lower = Math.min(times.length - 2, Math.floor(position)), fraction = position - lower;
+    return voltages[lower] * (1 - fraction) + voltages[lower + 1] * fraction;
   }
 
   function drawGraphs(progress) {
@@ -875,92 +509,70 @@
     ], times, range.min + progress * (range.max-range.min));
   }
 
-  function animationState(progress) {
-    const range = timeline();
-    const biologicalTime = range.min + progress * (range.max - range.min);
-    let latestPulse = range.pulseTimes[0];
-    let upcomingPulse = null;
-    range.pulseTimes.forEach(pulseTime => {
-      if (pulseTime <= biologicalTime) latestPulse = pulseTime;
-      if (upcomingPulse === null && pulseTime > biologicalTime) upcomingPulse = pulseTime;
-    });
+  function eventAge(biologicalTime) {
+    const { pulseTimes } = timeline();
+    const latest = pulseTimes.filter(pulseTime => pulseTime <= biologicalTime).at(-1) ?? pulseTimes[0];
+    const upcoming = pulseTimes.find(pulseTime => pulseTime > biologicalTime);
 
     // Show the incoming dot during the final millisecond before a pulse reaches
     // the terminal. After arrival, every diagram stage uses the same age as the
     // waveform calculation.
-    const showApproachingPulse = upcomingPulse !== null && upcomingPulse - biologicalTime <= 1;
-    const eventPulse = showApproachingPulse ? upcomingPulse : latestPulse;
-    const eventAge = biologicalTime - eventPulse;
-    const followingPulse = eventPulse + (range.interval || Infinity);
-    const pulseSpikes = (findSpikeTimes() || []).filter(time => time >= eventPulse && time < followingPulse);
-    const latestSpike = pulseSpikes.filter(time => time <= biologicalTime).at(-1);
-
-    return {
-      biologicalTime,
-      eventAge,
-      pulseFired: pulseSpikes.length > 0,
-      outputProgress: latestSpike === undefined
-        ? null
-        : Math.max(0, Math.min(1, (biologicalTime - latestSpike) / 2))
-    };
+    return biologicalTime - (upcoming - biologicalTime <= 1 ? upcoming : latest);
   }
 
   function updateDiagram(progress, forcedStep = null) {
     lastDiagramStep=forcedStep;
-    const state = animationState(progress);
-    const age = state.eventAge;
-    resetVisuals();
+    const range = timeline(), biologicalTime = range.min + progress * (range.max - range.min);
+    const age = eventAge(biologicalTime);
 
-    renderAllActiveEvents(state.biologicalTime);
+    renderAllActiveEvents(biologicalTime);
 
     // The receiving cell reflects the combined response from every pulse.
     // A newly added incoming pulse must not erase voltage left by earlier ones.
     const inhibitory = kindSelect.value === "inh";
-    const voltage = signalValues(state.biologicalTime).voltage;
+    const voltage = receivingVoltageAt(biologicalTime);
     const intensity=Math.max(0,Math.min(1,Math.abs(voltage)/firingLevel));
     const target=inhibitory?'device':'voltage';
     receivingCell.setAttribute('fill',`color-mix(in oklch, var(--demo-neuron-soft) ${100-intensity*50}%, var(--demo-${target}))`);
     receivingCell.setAttribute('stroke-width',2.2+intensity*1.8);
 
-    const outputActive = (findSpikeTimes() || []).some(t => state.biologicalTime >= t && state.biologicalTime < t+2);
+    const outputActive = responseTrace().spikeTimes.some(t => biologicalTime >= t && biologicalTime < t+2);
     const activeStep = forcedStep ?? (outputActive ? 5 : age < 0 ? 1 :
       age < 0.35 ? 2 :
       age < 0.8 ? 3 :
       age < 4 ? 4 : 5);
 
-    const didFire = outputActive;
     steps.forEach((step, index) => {
       step.classList.toggle("active", index + 1 === activeStep);
-      step.classList.toggle("not-reached", index === 4 && activeStep === 5 && !didFire);
+      step.classList.toggle("not-reached", index === 4 && activeStep === 5 && !outputActive);
     });
 
     if(progress>=1&&forcedStep===null)status.textContent=completionText();
-    else updateStatus(activeStep, didFire);
+    else updateStatus(activeStep, outputActive);
   }
 
   function renderAllActiveEvents(biologicalTime) {
     eventLayer.replaceChildren();
-    const fragment = document.createDocumentFragment();
 
     timeline().pulseTimes.forEach(pulseTime => {
       const age = biologicalTime - pulseTime;
 
       if (age >= -1 && age < 0) {
         const point = prePath.getPointAtLength(prePath.getTotalLength() * (age + 1));
-        fragment.appendChild(makeCircle(point.x, point.y, 8, colours.spike));
+        drawCircle(point.x, point.y, 8, colours.spike);
       }
 
       if (age >= 0 && age < 0.35) {
         const local = age / 0.35;
         [190, 210, 230, 250].forEach((x, index) => {
-          fragment.appendChild(synapseCircle(x, 298 + local * 30 + (index % 2) * 2, 5, colours.pre));
+          synapseCircle(x, 298 + local * 30 + (index % 2) * 2, 5, colours.pre);
         });
       }
 
       if (age >= 0.35 && age < 0.8) {
         const local = (age - 0.35) / 0.45;
         [191, 220, 249].forEach(x => {
-          fragment.appendChild(synapseCircle(x, 320 + local * 38, 4, colours.synapse));
+          synapseCircle(x, 320 + local * 38, 4, colours.synapse);
         });
       }
 
@@ -969,47 +581,26 @@
       if (age >= 0.8 && age < 1.5) {
         const local = (age - 0.8) / 0.7;
         const point = receivingPath.getPointAtLength(receivingPath.getTotalLength() * local);
-        fragment.appendChild(makeCircle(point.x, point.y, 6, colours.voltage));
+        drawCircle(point.x, point.y, 6, colours.voltage);
       }
     });
 
-    (findSpikeTimes() || []).forEach(spikeTime => {
+    responseTrace().spikeTimes.forEach(spikeTime => {
       const age = biologicalTime - spikeTime;
       if (age < 0 || age >= 2) return;
       const point = postPath.getPointAtLength(postPath.getTotalLength() * (age / 2));
-      fragment.appendChild(makeCircle(point.x, point.y, 8, colours.spike));
+      drawCircle(point.x, point.y, 8, colours.spike);
     });
 
-    eventLayer.appendChild(fragment);
   }
 
-  function makeCircle(cx, cy, radius, fill) {
-    const circle = document.createElementNS(svgNamespace, "circle");
-    circle.setAttribute("cx", cx.toFixed(1));
-    circle.setAttribute("cy", cy.toFixed(1));
-    circle.setAttribute("r", radius);
-    circle.setAttribute("fill", fill);
-    return circle;
-  }
-
-  function resetVisuals() {
-    preDot.style.opacity = "0";
-    postDot.style.opacity = "0";
-    transmitters.forEach(dot => dot.style.opacity = "0");
-    ions.forEach(dot => dot.style.opacity = "0");
-    receivingCell.setAttribute("fill", "var(--demo-neuron-soft)");
-    eventLayer.replaceChildren();
-  }
-
-  function positionDot(dot, path, fraction) {
-    const point = path.getPointAtLength(path.getTotalLength() * Math.max(0, Math.min(1, fraction)));
-    dot.setAttribute("cx", point.x.toFixed(1));
-    dot.setAttribute("cy", point.y.toFixed(1));
+  function drawCircle(cx, cy, radius, fill) {
+    node("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: radius, fill }, eventLayer);
   }
 
   function updateStatus(step, pulseFired) {
     const inhibitory = kindSelect.value === 'inh';
-    const latestOutput=(findSpikeTimes()||[]).filter(t=>t<=lastBiologicalTime).at(-1);
+    const latestOutput=responseTrace().spikeTimes.filter(t=>t<=lastBiologicalTime).at(-1);
     const refractory=latestOutput!==undefined&&lastBiologicalTime-latestOutput<18;
     const messages = {
       1:'The input spike travels along the axon.',
@@ -1022,13 +613,10 @@
     if(status.textContent !== text) status.textContent = text;
   }
 
-  function completionText() { const inputs=timeline().pulseTimes.length, outputs=(findSpikeTimes()||[]).length; return `${inputs} input${inputs===1?'':'s'} produced ${outputs} output spike${outputs===1?'':'s'}.`; }
+  function completionText() { const inputs=timeline().pulseTimes.length, outputs=responseTrace().spikeTimes.length; return `${inputs} input${inputs===1?'':'s'} produced ${outputs} output spike${outputs===1?'':'s'}.`; }
   function clockMap() {
     const response = responseTrace(), range = timeline();
-    if(!response.clockMap) response.clockMap = DemoClockMap({
-      start:range.min,end:range.max
-    });
-    return response.clockMap;
+    return response.clockMap ??= DemoClockMap({ start: range.min, end: range.max });
   }
   function renderTime(time, step = null) {
     const range = timeline();
@@ -1042,7 +630,7 @@
   }
   function resetScenario() {
     stopScenario(); manualStep=0; playbackFraction=0; responseCache=null;
-    nextStepScenario.textContent='Next step'; renderTime(timeline().min);
+    renderTime(timeline().min);
     status.textContent='Press Play to send the first input.';
   }
   function selectScenario(next) {
@@ -1074,7 +662,7 @@
     animationFrame=requestAnimationFrame(animate);
   }
   function manualStepWindow(step) {
-    const output=(findSpikeTimes()||[])[0];
+    const output=responseTrace().spikeTimes[0];
     if(step===5&&output!==undefined)return[output-.4,output+2.2];
     if(step===4&&output!==undefined&&output<3.8){const end=output-.02;return[Math.min(.8,end/2),end];}
     return {1:[-.9,-.05],2:[0,.34],3:[.35,.79],4:[.8,3.8],5:[4,8]}[step];
@@ -1104,8 +692,7 @@
 })();
 </script>
 
-
-<script src="../mobile-demo.js?v=20260910-landscape4"></script>
+<script src="../mobile-demo.js?v=20261225-tidy"></script>
 <script type="module" src="/js/analytics/tracker.js"></script>
 </body>
 </html>

@@ -7,20 +7,7 @@
   <title>A memristor between two neurons</title>
   <link rel="stylesheet" href="../demo-nav.css?v=20260910-space">
   <style>
-    :root {
-      color-scheme: light;
-      --background: #f5f4f1;
-      --paper: #ffffff;
-      --ink: #1f2124;
-      --muted: #5f636a;
-      --line: #d9dade;
-      --bio: #3f7a45;
-      --elec: #b0742a;
-      --dev: #6b4fa8;
-      --data: #2674a8;
-      --spike: #b52d32;
-      --grid: #e4e5e8;
-    }
+    :root { color-scheme: light; }
 
     * { box-sizing: border-box; }
 
@@ -55,7 +42,7 @@
     }
 
     .controls > *, .workspace > *, .column, section { min-width: 0; }
-    .status, .section-note, .step, .legend, .readouts { overflow-wrap: anywhere; }
+    .status, .step, .legend, .readouts { overflow-wrap: anywhere; }
 
     button {
       border: 1px solid #aeb2b7;
@@ -86,9 +73,6 @@
     input[type="range"] { accent-color: var(--dev); }
     output { min-width: 52px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-    .group-label { flex-basis: 100%; margin-bottom: -4px; font-size: 13px; font-weight: bold; }
-    .group-label span { font-weight: normal; color: var(--muted); }
-
     .status {
       min-height: 46px;
       margin-bottom: 16px;
@@ -97,8 +81,6 @@
       background: var(--paper);
       font-size: 16px;
     }
-
-    .status strong { display: inline-block; margin-right: 5px; }
 
     .workspace {
       display: grid;
@@ -110,8 +92,6 @@
     .column { display: grid; gap: 18px; }
 
     section { background: var(--paper); border: 1px solid var(--line); padding: 16px; }
-
-    .section-note { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
 
     .pathway svg { display: block; width: 100%; height: auto; }
 
@@ -161,37 +141,7 @@
     .step-number { display: block; margin-bottom: 6px; font-size: 12px; font-weight: bold; color: var(--dev); text-transform: uppercase; }
     .step strong { display: block; margin-bottom: 6px; font-size: 15px; }
     .step p { color: var(--muted); font-size: 13px; }
-    .step code { font-size: 12.5px; background: #f0f0ee; padding: 0 3px; }
 
-    .diagram-label { font-size: 13px; fill: var(--ink); }
-    .diagram-small { font-size: 11.5px; fill: var(--muted); }
-    .diagram-head { font-size: 13px; fill: var(--ink); font-weight: bold; }
-
-    details.technical-details {
-      margin: 14px 0 18px;
-      border: 1px solid var(--line);
-      background: var(--paper);
-    }
-
-    details.technical-details summary {
-      display: flex;
-      min-height: 44px;
-      align-items: center;
-      padding: 0 14px;
-      color: var(--dev);
-      cursor: pointer;
-      font-weight: bold;
-    }
-
-    .technical-content {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      padding: 0 14px 14px;
-    }
-
-    .technical-content p { color: var(--muted); font-size: 14px; }
-    .technical-content p + p { margin-top: 8px; }
 
     [hidden] { display: none !important; }
 
@@ -214,15 +164,14 @@
       #deviceCanvas { height: 240px; }
       #scope { height: 520px; }
       .readouts { gap: 6px 16px; }
-      .technical-content { grid-template-columns: 1fr; }
     }
 
     @media (prefers-reduced-motion: reduce) {
       * { scroll-behavior: auto !important; }
     }
   </style>
-  <link rel="stylesheet" href="../mobile-demo.css?v=20260910-landscape4">
-  <link rel="stylesheet" href="../demo-theme.css?v=20260910-landscape4"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20260910-landscape4"></script>
+  <link rel="stylesheet" href="../mobile-demo.css?v=20261225-tidy">
+  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20261226-neurons"></script>
 <script src="../demo-input.js?v=20260910-waveform"></script>
 </head>
 <body data-demo="memristor">
@@ -350,8 +299,6 @@
 
   </section>
 
-
-
 </main>
 
 <script>
@@ -362,7 +309,6 @@
   const deviceCanvas = document.getElementById("deviceCanvas");
   const deviceContext = deviceCanvas.getContext("2d");
   const scope = document.getElementById("scope");
-  const scopeContext = scope.getContext("2d");
   const modeSingle = document.getElementById("modeSingle");
   const modeRegular = document.getElementById("modeRegular");
   const strengthSlider = document.getElementById("strength");
@@ -389,101 +335,12 @@
     dev: DemoTheme.colour('device'),
     data: DemoTheme.colour('current'),
     spike: DemoTheme.colour('spike'),
-    grid: DemoTheme.colour('grid'),
-    ink: DemoTheme.colour('ink'),
-    muted: DemoTheme.colour('muted')
+    ink: DemoTheme.colour('ink')
   };
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  // ---------------------------------------------------------------- geometry
-
-  function seeded(seed) {
-    let value = seed >>> 0;
-    return () => {
-      value = (value + 0x6d2b79f5) >>> 0;
-      let t = Math.imul(value ^ (value >>> 15), 1 | value);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function taperedPath(points, startWidth, endWidth) {
-    const left = [];
-    const right = [];
-    for (let i = 0; i < points.length; i++) {
-      const previous = points[Math.max(0, i - 1)];
-      const next = points[Math.min(points.length - 1, i + 1)];
-      let dx = next[0] - previous[0];
-      let dy = next[1] - previous[1];
-      const length = Math.hypot(dx, dy) || 1;
-      dx /= length;
-      dy /= length;
-      const fraction = i / Math.max(1, points.length - 1);
-      const half = (startWidth + (endWidth - startWidth) * fraction) / 2;
-      left.push([points[i][0] - dy * half, points[i][1] + dx * half]);
-      right.push([points[i][0] + dy * half, points[i][1] - dx * half]);
-    }
-    right.reverse();
-    const format = list => list.map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" L");
-    return "M" + format(left) + " L" + format(right) + " Z";
-  }
-
-  // A neurite segment: a slightly curved polyline that drifts with the random
-  // walk so branches never look like straight rays.
-  function neurite(x, y, angle, length, steps, rng, curl) {
-    const points = [[x, y]];
-    let direction = angle;
-    for (let i = 0; i < steps; i++) {
-      direction += (rng() - 0.5) * curl;
-      const step = length / steps;
-      const last = points[points.length - 1];
-      points.push([last[0] + Math.cos(direction) * step, last[1] + Math.sin(direction) * step]);
-    }
-    return { points, endAngle: direction };
-  }
-
-  function dendriteTree(x, y, angle, length, width, depth, rng, output) {
-    const segment = neurite(x, y, angle, length, 7, rng, 0.34);
-    const endWidth = Math.max(0.7, width * 0.55);
-    output.push(taperedPath(segment.points, width, endWidth));
-    if (depth <= 0) return;
-    const tip = segment.points[segment.points.length - 1];
-    const spread = 0.42 + rng() * 0.3;
-    const children = depth > 1 ? 2 : (rng() > 0.35 ? 2 : 1);
-    for (let i = 0; i < children; i++) {
-      const side = children === 1 ? (rng() - 0.5) * 0.6 : (i === 0 ? -spread : spread);
-      dendriteTree(tip[0], tip[1], segment.endAngle + side, length * (0.62 + rng() * 0.18), endWidth, depth - 1, rng, output);
-    }
-  }
-
-  // Closed Catmull-Rom outline: an irregular soma that bulges where dendrites
-  // leave it, rather than a circle or an ellipse.
-  function somaPath(cx, cy, radius, angles, rng) {
-    const count = 26;
-    const points = [];
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
-      let bulge = 0;
-      angles.forEach(a => {
-        let difference = Math.abs(((angle - a + Math.PI) % (Math.PI * 2)) - Math.PI);
-        bulge = Math.max(bulge, Math.exp(-Math.pow(difference / 0.34, 2)));
-      });
-      const r = radius * (0.88 + 0.05 * Math.sin(i * 2.3) + (rng() - 0.5) * 0.07 + 0.26 * bulge);
-      points.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.92]);
-    }
-    let d = "M" + points[0][0].toFixed(2) + " " + points[0][1].toFixed(2);
-    for (let i = 0; i < count; i++) {
-      const p0 = points[(i - 1 + count) % count];
-      const p1 = points[i];
-      const p2 = points[(i + 1) % count];
-      const p3 = points[(i + 2) % count];
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += " C" + c1[0].toFixed(2) + " " + c1[1].toFixed(2) + "," + c2[0].toFixed(2) + " " + c2[1].toFixed(2) + "," + p2[0].toFixed(2) + " " + p2[1].toFixed(2);
-    }
-    return d + " Z";
-  }
+  const { seeded, taperedPath, node, drawNeuron } = DemoDrawing;
 
   function bezierPoints(p0, p1, p2, p3, count) {
     const points = [];
@@ -498,55 +355,9 @@
     return points;
   }
 
-  const NS = "http://www.w3.org/2000/svg";
-
-  function node(name, attributes, parent) {
-    const element = document.createElementNS(NS, name);
-    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
-    if (parent) parent.appendChild(element);
-    return element;
-  }
-
-  function label(x, y, text, className, parent) {
-    const element = node("text", { x, y, class: className }, parent);
-    element.textContent = text;
-    return element;
-  }
-
-  // Multipolar neuron: irregular soma, several tapering branched dendrites, one
-  // axon leaving a distinct hillock.
-  function drawNeuron(parent, options) {
-    const rng = seeded(options.seed);
-    const group = node("g", {}, parent);
-    const dendritePaths = [];
-    options.dendriteAngles.forEach(angle => {
-      const start = [
-        options.cx + Math.cos(angle) * options.radius * 0.85,
-        options.cy + Math.sin(angle) * options.radius * 0.8
-      ];
-      dendriteTree(start[0], start[1], angle, options.dendriteLength * (0.8 + rng() * 0.45), options.radius * 0.34, 2, rng, dendritePaths);
-    });
-    dendritePaths.forEach(d => node("path", { d, fill: options.fill, stroke: options.stroke, "stroke-width": 1.1, "stroke-linejoin": "round" }, group));
-
-    node("path", {
-      d: somaPath(options.cx, options.cy, options.radius, options.dendriteAngles.concat([options.axonAngle]), seeded(options.seed + 7)),
-      fill: options.fill,
-      stroke: options.stroke,
-      "stroke-width": 2.2
-    }, group);
-    node("ellipse", { cx: options.cx + options.radius * 0.05, cy: options.cy, rx: options.radius * 0.42, ry: options.radius * 0.36, fill: "var(--demo-paper)", stroke: options.stroke, "stroke-width": 1.4 }, group);
-    node("circle", { cx: options.cx + options.radius * 0.12, cy: options.cy + options.radius * 0.05, r: options.radius * 0.13, fill: options.stroke, opacity: .55 }, group);
-    return group;
-  }
-
   function buildPathway() {
-    const defs = node("defs", {}, svg);
-    const marker = node("marker", { id: "flowArrow", viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" }, defs);
-    node("path", { d: "M0 0 L10 5 L0 10 Z", fill: colours.elec }, marker);
-
-    const upper = node("g", {id: "pathUpper"}, svg);
+    const upper = node("g", {}, svg);
     // --- presynaptic neuron ------------------------------------------------
-    label(16, 26, "Presynaptic neuron", "diagram-head", upper);
 
     drawNeuron(upper, {
       seed: 11,
@@ -557,8 +368,6 @@
       fill: "var(--demo-input-soft)",
       stroke: colours.elec
     });
-
-
 
     const hillock = [174, 204];
     const axonPoints = bezierPoints(hillock, [244, 228], [208, 262], [236, 300], 60);
@@ -572,61 +381,37 @@
       const angle = Math.atan2(next[1] - point[1], next[0] - point[0]) * 180 / Math.PI;
       node("rect", { x: point[0] - 11, y: point[1] - 7.5, width: 26, height: 15, rx: 7, fill: "var(--demo-input-soft)", stroke: colours.elec, "stroke-width": 1.4, transform: "rotate(" + angle.toFixed(1) + " " + point[0].toFixed(1) + " " + point[1].toFixed(1) + ")" }, upper);
     });
-    label(305, 244, "Axon", "diagram-label", upper);
 
-    const travel = node("circle", { id: "travelDot", r: 6, fill: colours.spike, opacity: 0 }, upper);
-    travel.dataset.role = "travel";
+    const travel = node("circle", { r: 6, fill: colours.spike, opacity: 0 }, upper);
 
     // --- axon terminal -----------------------------------------------------
     const terminal = node("path", {
-      id: "terminal",
       d: "M236 300 C214 306 202 322 206 340 C210 360 228 372 252 370 C278 368 292 352 288 332 C285 314 268 300 236 300 Z",
       fill: "var(--demo-input-soft)",
       stroke: colours.elec,
       "stroke-width": 2.4
     }, upper);
-    const vesicles = node("g", { id: "vesicles" }, upper);
     [[228, 328], [248, 340], [266, 326], [244, 316], [262, 348]].forEach(([cx, cy]) => {
-      node("circle", { cx, cy, r: 5.4, fill: "var(--demo-paper)", stroke: colours.elec, "stroke-width": 1.2 }, vesicles);
+      node("circle", { cx, cy, r: 5.4, fill: "var(--demo-paper)", stroke: colours.elec, "stroke-width": 1.2 }, upper);
     });
-    label(302, 322, "axon terminal", "diagram-label", upper);
-
 
     // --- electrodes and device --------------------------------------------
     const wire1 = [[206, 356], [150, 356], [150, 478], [160, 478]];
     node("path", { d: "M206 356 L150 356 L150 478 L160 478", fill: "none", stroke: "var(--demo-wire)", "stroke-width": 5, "stroke-linejoin": "round" }, upper);
-    const wire1Dot = node("circle", { id: "wire1Dot", r: 5, fill: colours.elec, opacity: 0 }, upper);
+    const wire1Dot = node("circle", { r: 5, fill: colours.elec, opacity: 0 }, upper);
     node("rect", { x: 141, y: 344, width: 22, height: 24, rx: 4, fill: "var(--demo-electrode)", stroke: "var(--demo-wire)", "stroke-width": 1.6 }, upper);
-    label(16, 362, "electrode 1", "diagram-label", upper);
-
-
-
-    label(16, 415, "Memristor", "diagram-label", upper);
-
 
     node("rect", { x: 160, y: 430, width: 134, height: 96, rx: 6, fill: "var(--demo-device-soft)", stroke: colours.dev, "stroke-width": 2.4 }, upper);
-    const chipState = node("rect", { id: "chipState", x: 210, y: 446, width: 34, height: 64, rx: 4, fill: colours.dev, opacity: .18 }, upper);
+    const chipState = node("rect", { x: 210, y: 446, width: 34, height: 64, rx: 4, fill: colours.dev, opacity: .18 }, upper);
     node("rect", { x: 210, y: 446, width: 34, height: 64, rx: 4, fill: "none", stroke: colours.dev, "stroke-width": 1.6 }, upper);
 
+    const currentWire = node("path", { fill: "none", stroke: "var(--demo-wire)", "stroke-width": 5, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    const currentLine = node("path", { fill: "none", stroke: colours.data, "stroke-width": 5, opacity: 0 }, svg);
+    const secondElectrode = node("rect", { width: 22, height: 24, rx: 4, fill: "var(--demo-electrode)", stroke: "var(--demo-wire)", "stroke-width": 1.6 }, svg);
+    const flowDots = Array.from({ length: 4 }, () => node("circle", { r: 4.5, fill: colours.data, opacity: 0 }, svg));
 
-    const wire2 = [[227, 526], [227, 610], [273, 610], [273, 648]].concat(
-      bezierPoints([273, 648], [273, 663], [260, 677], [247, 687], 20).slice(1)
-    );
-    const currentPath = "M227 526 L227 610 L273 610 L273 648 C273 663 260 677 247 687";
-    const currentWire = node("path", { d: currentPath, fill: "none", stroke: "var(--demo-wire)", "stroke-width": 5, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
-    const currentLine = node("path", {d: currentPath, fill: "none", stroke: colours.data, "stroke-width": 5, opacity: 0}, svg);
-    const secondElectrode = node("rect", { x: 262, y: 598, width: 22, height: 24, rx: 4, fill: "var(--demo-electrode)", stroke: "var(--demo-wire)", "stroke-width": 1.6 }, svg);
-    label(16, 558, "Current interface", "diagram-label", svg);
-    label(16, 580, "G → current", "diagram-label", svg);
-
-
-    const flow = node("g", { id: "flowDots" }, svg);
-    [0, 1, 2, 3].forEach(index => node("circle", { class: "flow-dot", cx: 0, cy: 0, r: 4.5, fill: colours.data, opacity: 0, "data-index": index }, flow));
-
-    const lower = node("g", {id: "pathLower"}, svg);
+    const lower = node("g", {}, svg);
     // --- receiving neuron --------------------------------------------------
-    label(16, 975, "Receiving neuron", "diagram-head", lower);
-
 
     const contactDendrite = [[247, 687], [251, 716], [247, 744], [250, 767]];
     node("path", {
@@ -646,42 +431,27 @@
       fill: "var(--demo-neuron-soft)",
       stroke: colours.bio
     });
-    receiver.setAttribute("id", "receiver");
 
     const receiverAxon = bezierPoints([282, 813], [344, 829], [356, 855], [416, 882], 40);
     node("path", { d: taperedPath(receiverAxon, 8, 4.4), fill: "var(--demo-neuron-soft)", stroke: colours.bio, "stroke-width": 1.5 }, lower);
-    label(300, 945, "Output axon", "diagram-label", lower);
     const outputSpike = node("circle", { r: 7, fill: colours.spike, opacity: 0 }, lower);
     const receiverInput = [[247, 687], [251, 716], [247, 744], [250, 767], [250, 795]];
     const receiverVoltage = node("circle", { r: 6, fill: colours.bio, opacity: 0 }, lower);
 
-    node("circle", { id: "injectionSite", cx: 247, cy: 687, r: 8, fill: "none", stroke: colours.data, "stroke-width": 2.4, opacity: .35 }, lower);
+    const injectionSite = node("circle", { cx: 247, cy: 687, r: 8, fill: "none", stroke: colours.data, "stroke-width": 2.4, opacity: .35 }, lower);
 
-    const mobileLabels = node("g", {class: "mobile-path-labels", fill: colours.ink, "font-size": 24}, svg);
-    [[265,80,"Input neuron"],[250,210,"Input voltage"],[12,335,"Current"],[12,367,"interface"],[12,445,"Output"],[12,477,"neuron"],[273,539,"Output axon"]]
-      .forEach(([x,y,text])=>label(x,y,text,"",mobileLabels));
-    node("path", { d: "M228 256 L188 279.5", fill: "none", stroke: colours.dev, "stroke-width": 2.4, "stroke-linecap": "round" }, mobileLabels);
-    const memristorLabel = label(235,265,"Memristor","",mobileLabels);
-    memristorLabel.setAttribute("fill", colours.dev);
-    label(12,399,"0.0 pA","",mobileLabels).id="neuronCurrentReadout";
+    const labels = node("g", { fill: colours.ink }, svg);
+    const labelLine = node("path", { fill: "none", stroke: colours.dev, "stroke-width": 2.4, "stroke-linecap": "round" }, labels);
+    const texts = ["Input neuron", "Input voltage", "Current", "interface", "Output", "neuron", "Output axon", "Memristor", "0.0 pA"].map(text => {
+      const element = node("text", {}, labels);
+      element.textContent = text;
+      return element;
+    });
+    texts[7].setAttribute("fill", colours.dev);
     return {
-      upper, lower, mobileLabels, currentWire, secondElectrode, originalWire2: wire2, currentPath,
-      axonPoints,
-      travel,
-      wire1,
-      wire1Dot,
-      terminal,
-      vesicles: [...vesicles.querySelectorAll("circle")],
-      chipState,
-      flowDots: [...flow.querySelectorAll("circle")],
-      currentLine,
-      receiverBody: receiver.querySelector("path:last-of-type"),
-      injectionSite: document.getElementById("injectionSite"),
-      receiverAxon,
-      receiverInput,
-      receiverVoltage,
-      outputSpike,
-      wire2
+      upper, lower, labels, labelLine, texts, currentReadout: texts[8], currentWire, currentLine, secondElectrode,
+      axonPoints, travel, wire1, wire1Dot, terminal, chipState, flowDots, injectionSite,
+      receiverBody: receiver.querySelector("path:last-of-type"), receiverAxon, receiverInput, receiverVoltage, outputSpike
     };
   }
 
@@ -784,13 +554,8 @@
       if (i > 0) charge[i] = charge[i - 1] + (current[i - 1] + current[i]) * SAMPLE_MS / 2;
     }
 
-    let peakCurrent = 0;
-    let peakMembrane = REST_MV;
-    for (let i = 0; i < count; i++) {
-      peakCurrent = Math.max(peakCurrent, current[i]);
-      peakMembrane = Math.max(peakMembrane, membrane[i]);
-    }
-    trace = { count, time, voltage, state, conductance, current, charge, membrane, pulses, outputSpikes, peakCurrent, peakMembrane };
+    const peakCurrent = current.reduce((peak, value) => Math.max(peak, value), 0);
+    trace = { count, time, voltage, state, conductance, current, charge, membrane, pulses, outputSpikes, peakCurrent };
     const firstPulseIndices=Array.from({length:count},(_,i)=>i).filter(i=>time[i]>=0&&time[i]<inputInterval());
     trace.inputPeakIndex=firstPulseIndices.reduce((peak,i)=>voltage[i]>voltage[peak]?i:peak,firstPulseIndices[0]);
     trace.statePeakIndex=firstPulseIndices.reduce((peak,i)=>state[i]>state[peak]?i:peak,firstPulseIndices[0]);
@@ -828,15 +593,14 @@
     }
   }
 
-  function resizeCanvas(canvas, context) {
-    const rect = canvas.getBoundingClientRect();
-    const ratio = Math.max(1, window.devicePixelRatio || 1);
-    canvas.width = Math.round(rect.width * ratio);
-    canvas.height = Math.round(rect.height * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  function resizeDevice() {
+    const { width, height } = deviceCanvas.getBoundingClientRect(), ratio = Math.max(1, devicePixelRatio);
+    deviceCanvas.width = Math.round(width * ratio);
+    deviceCanvas.height = Math.round(height * ratio);
+    deviceContext.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
-  function drawDevice(sample, phase) {
+  function drawDevice(sample) {
     if(deviceCanvas.closest('.phone-panel')?.inert) return;
     const width=deviceCanvas.clientWidth,height=deviceCanvas.clientHeight,ctx=deviceContext;
     if(!width||!height)return;ctx.clearRect(0,0,width,height);
@@ -930,7 +694,7 @@
     scene.currentLine.setAttribute('opacity',flowOpacity);
     document.getElementById('phoneCurrentLine').setAttribute('opacity',flowOpacity);
     phoneCurrent.setAttribute('opacity',flowing?1:0);
-    document.getElementById('neuronCurrentReadout').textContent=sample.current.toFixed(1)+' pA';
+    scene.currentReadout.textContent=sample.current.toFixed(1)+' pA';
     const currentPhase=sample.charge/4000;
     phoneCurrent.setAttribute('stroke-dashoffset',-18*currentPhase);
     document.getElementById('phoneCurrentLabel').textContent=flowing?'current':'no current';
@@ -976,22 +740,17 @@
     readPath.textContent = sample.current.toFixed(1) + " pA";
   }
 
-  function outputEventForManualStages() {
-    return trace.outputSpikes.find(time => time >= inputInterval())
-      ?? trace.outputSpikes[0];
-  }
-
   let lastForcedProgress = null;
   function render(index, phase, forcedStep = null, forcedProgress = null) {
     lastForcedProgress = forcedProgress;
     const sample = sampleAt(index);
     drawScope(index);
-    drawDevice(sample, phase);
+    drawDevice(sample);
     updatePathway(sample);
     updateReadouts(sample);
     cursorOut.textContent = sample.time.toFixed(1) + " ms";
 
-    const step = forcedStep === null ? activeStep(sample) : forcedStep;
+    const step = forcedStep ?? activeStep(sample);
     steps.forEach(element => {
       const number = Number(element.dataset.step);
       element.classList.toggle("active", number === step);
@@ -1043,10 +802,9 @@
     if (reducedMotion.matches) {
       cursorSlider.value = cursorSlider.max;
       render(trace.count - 1, null);
-
       return;
     }
-    if (frame !== null) cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame);
     manualStage = null;
     playing = true;
     playButton.textContent = "Pause";
@@ -1058,20 +816,17 @@
   function stop() {
     playing = false;
     playButton.textContent = "Play";
-    if (frame !== null) cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame);
     frame = null;
   }
 
-  function rebuild(resetCursor) {
+  function rebuild() {
     stop();
     manualStage = null;
+    manualStep = 0;
     buildTrace();
-    if (resetCursor) {
-      cursorSlider.value = "0";
-      manualStep = 0;
-      nextStepButton.textContent = "Next step";
-    }
-    render(Number(cursorSlider.value), null);
+    cursorSlider.value = "0";
+    render(0, null);
   }
 
   // ---------------------------------------------------------------- wiring
@@ -1081,7 +836,7 @@
     modeSingle.setAttribute("aria-pressed", String(next === "single"));
     modeRegular.setAttribute("aria-pressed", String(next === "regular"));
     frequencySlider.disabled = next === "single";
-    rebuild(true);
+    rebuild();
   }
 
   modeSingle.addEventListener("click", () => setMode("single"));
@@ -1089,17 +844,16 @@
 
   strengthSlider.addEventListener("input", () => {
     strengthOut.textContent = strengthSlider.value + " / 10";
-    rebuild(true);
-
+    rebuild();
   });
 
   frequencySlider.addEventListener("input", () => {
     frequencyOut.textContent = frequencySlider.value + " Hz";
-    rebuild(true);
+    rebuild();
   });
 
   speedSlider.addEventListener("input", () => {
-    speedOut.textContent = Number(speedSlider.value).toFixed(2).replace(/\.?0+$/, "") + "x";
+    speedOut.textContent = Number(speedSlider.value) + "×";
     if (playing) { stop(); play(); }
   });
 
@@ -1110,9 +864,8 @@
   });
 
   playButton.addEventListener("click", () => {
-    if (playing || (manualStage !== null && frame !== null)) {
-      stop();
-    } else play();
+    if (frame !== null) stop();
+    else play();
   });
   document.addEventListener("demo:pause", stop);
 
@@ -1121,7 +874,7 @@
       // Use one later output event for both stages. Step 4 ends immediately
       // before that event. Step 5 starts at the event and then shows the
       // retained device state relaxing between subsequent inputs.
-      const outputSpike = outputEventForManualStages();
+      const outputSpike = trace.outputSpikes.find(time => time >= inputInterval()) ?? trace.outputSpikes[0];
       if (step === 4) {
         return [Math.max(0.85, outputSpike - 4.5), Math.max(1.35, outputSpike - 0.25)];
       }
@@ -1170,9 +923,8 @@
   nextStepButton.addEventListener("click", () => {
     manualStep = manualStep >= 5 ? 1 : manualStep + 1;
     startManualStepLoop();
-
   });
-  restartButton.addEventListener("click", () => { rebuild(true); play(); });
+  restartButton.addEventListener("click", () => { rebuild(); play(); });
 
   function handleResize() {
     const landscape = matchMedia("(max-width:959px) and (max-height:500px) and (orientation:landscape)").matches;
@@ -1189,15 +941,14 @@
     const positions = landscape
       ? [[190,55],[175,125],[215,255],[215,279],[450,205],[450,225],[465,307],[10,283],[215,309]]
       : [[265,80],[250,210],[12,335],[12,367],[12,445],[12,477],[273,539],[235,265],[12,399]];
-    [...scene.mobileLabels.querySelectorAll("text")].forEach((label, index) => {
-      label.setAttribute("x",positions[index][0]); label.setAttribute("y",positions[index][1]);
+    scene.texts.forEach((text, index) => {
+      text.setAttribute("x",positions[index][0]); text.setAttribute("y",positions[index][1]);
     });
-    scene.mobileLabels.querySelector("path").setAttribute("d",landscape ? "M75 270 L120 254" : "M228 256 L188 279.5");
+    scene.labelLine.setAttribute("d",landscape ? "M75 270 L120 254" : "M228 256 L188 279.5");
     const scale = Math.min(svg.clientWidth / (landscape ? 600 : 490), svg.clientHeight / (landscape ? 320 : 550));
     const labelSize = !landscape && matchMedia("(min-width:761px)").matches ? 14 : 12;
-    scene.mobileLabels.setAttribute("font-size", Math.max(landscape ? 18 : 24, Math.min(32, labelSize / Math.max(.1, scale))));
-    resizeCanvas(deviceCanvas, deviceContext);
-    resizeCanvas(scope, scopeContext);
+    scene.labels.setAttribute("font-size", Math.max(landscape ? 18 : 24, Math.min(32, labelSize / Math.max(.1, scale))));
+    resizeDevice();
     render(Number(cursorSlider.value), null, manualStage, lastForcedProgress);
   }
 
@@ -1215,7 +966,7 @@
 
 })();
 </script>
-<script src="../mobile-demo.js?v=20260910-landscape4"></script>
+<script src="../mobile-demo.js?v=20261225-tidy"></script>
 <script type="module" src="/js/analytics/tracker.js"></script>
 </body>
 </html>

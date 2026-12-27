@@ -3,8 +3,7 @@
    grid graph so nodes-visited counts are comparable. */
 // @ts-check
 (() => {
-  const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("maze-canvas"));
-  if (!canvas) return;
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("maze-canvas"));
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -115,7 +114,7 @@
       /** @type {[number, number][]} */
       const open = [[h(s), s]];             // [f, idx] binary heap
       /** @param {number} i  @param {number} j */
-      const swap = (i, j) => { const t = open[i]; open[i] = open[j]; open[j] = t; };
+      const swap = (i, j) => { [open[i], open[j]] = [open[j], open[i]]; };
       /** @param {[number, number]} item */
       const pushHeap = item => { open.push(item); let i = open.length - 1; while (i && open[(i - 1) >> 1][0] > open[i][0]) { swap((i - 1) >> 1, i); i = (i - 1) >> 1; } };
       const popHeap = () => { const top = open[0], last = /** @type {[number, number]} */ (open.pop()); if (open.length) { open[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < open.length && open[l][0] < open[m][0]) m = l; if (r < open.length && open[r][0] < open[m][0]) m = r; if (m === i) break; swap(i, m); i = m; } } return top; };
@@ -158,19 +157,16 @@
   /* ---------- drawing ---------- */
   /** @param {number} i  @param {string} color  @param {number} [inset]  @param {number} [alpha] */
   const rect = (i, color, inset = 0, alpha = 1) => {
-    const prevAlpha = ctx.globalAlpha;
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
     ctx.fillRect((i % W) * cell + inset, ((i / W) | 0) * cell + inset, cell - 2 * inset, cell - 2 * inset);
-    ctx.globalAlpha = prevAlpha;
+    ctx.globalAlpha = 1;
   };
 
   const drawBase = () => {
     ctx.fillStyle = COL.bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = COL.wall;
-    for (let i = 0; i < W * H; i++)
-      if (walls[i]) ctx.fillRect((i % W) * cell, ((i / W) | 0) * cell, cell, cell);
+    walls.forEach((wall, i) => { if (wall) rect(i, COL.wall); });
     drawMarks();
   };
 
@@ -193,7 +189,27 @@
     ctx.stroke();
   };
 
+  /** @param {Result} result */
+  const drawSolved = ({ order, path }) => {
+    order.forEach(i => rect(i, COL.visited, 0, VISITED_ALPHA));
+    drawPathSegment(path);
+    drawMarks();
+  };
+
   /* ---------- orchestration ---------- */
+  /** @param {number[]} items  @param {number} batch  @param {(from: number, to: number) => void} draw  @param {() => void} done */
+  const animate = (items, batch, draw, done) => {
+    const my = token;
+    let i = 0;
+    const step = () => {
+      if (my !== token) return;
+      draw(i, i += batch);
+      if (i < items.length) requestAnimationFrame(step);
+      else done();
+    };
+    requestAnimationFrame(step);
+  };
+
   /** @param {number | null} v  @param {number | null} p  @param {number | null} f */
   const setStats = (v, p, f) => {
     statVisited.textContent = v == null ? "–" : v.toLocaleString("en-GB");
@@ -202,80 +218,54 @@
   };
 
   const runSolve = () => {
-    const my = ++token;
-    const result = solve(algo);
-    lastResult = result;
+    token++;
+    lastResult = solve(algo);
+    const { order, path, frontierPeak } = lastResult;
+    const finish = () => setStats(order.length, path.length, frontierPeak);
     drawBase();
 
     if (reduced) {
-      result.order.forEach(i => { if (i !== idx(START.x, START.y)) rect(i, COL.visited, 0, VISITED_ALPHA); });
-      drawMarks();
-      drawPathSegment(result.path);
-      setStats(result.order.length, result.path.length, result.frontierPeak);
+      drawSolved(lastResult);
+      finish();
       return;
     }
 
-    setStats(0, 0, result.frontierPeak);
-    const batch = Math.max(2, Math.ceil(result.order.length / 85));
-    let i = 0;
-    const stepVisit = () => {
-      if (my !== token) return;
-      for (let k = 0; k < batch && i < result.order.length; k++, i++) rect(result.order[i], COL.visited, 0, VISITED_ALPHA);
+    setStats(0, 0, frontierPeak);
+    animate(order, Math.max(2, Math.ceil(order.length / 85)), (from, to) => {
+      order.slice(from, to).forEach(i => rect(i, COL.visited, 0, VISITED_ALPHA));
       drawMarks();
-      setStats(i, 0, result.frontierPeak);
-      if (i < result.order.length) requestAnimationFrame(stepVisit);
-      else {
-        let j = 2;
-        const stepPath = () => {
-          if (my !== token) return;
-          drawPathSegment(result.path.slice(0, j));
-          j += Math.max(2, Math.ceil(result.path.length / 40));
-          if (j - 2 < result.path.length) requestAnimationFrame(stepPath);
-          else {
-            drawPathSegment(result.path);
-            drawMarks();
-            setStats(result.order.length, result.path.length, result.frontierPeak);
-          }
-        };
-        requestAnimationFrame(stepPath);
-      }
-    };
-    requestAnimationFrame(stepVisit);
+      setStats(Math.min(to, order.length), 0, frontierPeak);
+    }, () => animate(path, Math.max(2, Math.ceil(path.length / 40)), (from, to) => {
+      drawPathSegment(path.slice(0, to));
+      drawMarks();
+    }, finish));
   };
 
-  const newMaze = (thenSolve = true) => {
-    const my = ++token;
+  const newMaze = () => {
+    token++;
     size();
     const carveOrder = generate();
     setStats(null, null, null);
-    if (reduced) { drawBase(); if (thenSolve) runSolve(); return; }
+    if (reduced) { runSolve(); return; }
     ctx.fillStyle = COL.wall;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    let i = 0;
-    const batch = Math.ceil(carveOrder.length / 40);
-    const step = () => {
-      if (my !== token) return;
-      ctx.fillStyle = COL.bg;
-      for (let k = 0; k < batch && i < carveOrder.length; k++, i++)
-        ctx.fillRect((carveOrder[i] % W) * cell, ((carveOrder[i] / W) | 0) * cell, cell, cell);
-      if (i < carveOrder.length) requestAnimationFrame(step);
-      else { drawMarks(); if (thenSolve) runSolve(); }
-    };
-    requestAnimationFrame(step);
+    animate(carveOrder, Math.ceil(carveOrder.length / 40), (from, to) => carveOrder.slice(from, to).forEach(i => rect(i, COL.bg)), runSolve);
   };
 
   /* ---------- controls ---------- */
+  const used = () => document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" }));
+  const solveNow = () => { if (walls.length) { used(); runSolve(); } };
   const algoBtns = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".maze-algos [data-algo]"));
   algoBtns.forEach(btn => {
     btn.addEventListener("click", () => {
       algoBtns.forEach(b => b.classList.remove("is-active"));
       btn.classList.add("is-active");
       algo = btn.dataset.algo || "astar";
-      if (walls.length) { document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" })); runSolve(); }
+      solveNow();
     });
   });
-  /** @type {HTMLElement} */ (document.getElementById("maze-new")).addEventListener("click", () => { document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" })); newMaze(true); });
-  /** @type {HTMLElement} */ (document.getElementById("maze-solve")).addEventListener("click", () => { if (walls.length) { document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Maze used" })); runSolve(); } });
+  /** @type {HTMLElement} */ (document.getElementById("maze-new")).addEventListener("click", () => { used(); newMaze(); });
+  /** @type {HTMLElement} */ (document.getElementById("maze-solve")).addEventListener("click", solveNow);
 
   let resizeTimer = 0;
   window.addEventListener("resize", () => {
@@ -285,37 +275,13 @@
       token++;
       size();
       drawBase();
-      if (lastResult) {
-        lastResult.order.forEach(i => rect(i, COL.visited, 0, VISITED_ALPHA));
-        drawMarks();
-        drawPathSegment(lastResult.path);
-      }
+      if (lastResult) drawSolved(lastResult);
     }, 150);
   });
 
-  /* start when scrolled into view; fall back to a timer if the
-     observer never reports (some in-app webviews) */
-  let started = false;
-  const begin = () => { if (!started) { started = true; newMaze(true); } };
-  if ("IntersectionObserver" in window) {
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(e => e.isIntersecting)) { io.disconnect(); begin(); }
-    }, { threshold: 0.25 });
-    io.observe(canvas);
-    setTimeout(() => {
-      if (!started) {
-        io.disconnect();
-        const check = () => {
-          const r = canvas.getBoundingClientRect();
-          if (r.top < window.innerHeight && r.bottom > 0) { begin(); return true; }
-          return false;
-        };
-        if (!check()) window.addEventListener("scroll", function onScroll() {
-          if (check()) window.removeEventListener("scroll", onScroll);
-        }, { passive: true });
-      }
-    }, 2500);
-  } else {
-    begin();
-  }
+  /* start when scrolled into view */
+  const io = new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) { io.disconnect(); newMaze(); }
+  }, { threshold: 0.25 });
+  io.observe(canvas);
 })();

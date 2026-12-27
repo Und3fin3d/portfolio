@@ -97,7 +97,6 @@ export class CustomSun {
   }
 
   draw(ctx, x, y, radius, yaw, elevation, dpr, phase) {
-    if (radius <= 0) return false;
     const extent = 1.4;
     const size = Math.max(16, Math.min(1536, Math.ceil(radius * 2 * extent * dpr)));
     if (this.renderer.domElement.width !== size) this.renderer.setSize(size, size, false);

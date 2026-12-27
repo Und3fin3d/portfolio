@@ -10,11 +10,17 @@ class CanvasFit {
     [frame.bw, frame.bh] = [Math.max(frame.bw, box.bw), Math.max(frame.bh, box.bh)];
     const bw = Math.max(...this.frames.map(f => f.bw)), bh = Math.max(...this.frames.map(f => f.bh));
     if (canvas.width >= box.bw && canvas.height >= box.bh && canvas.width * canvas.height <= 2 * bw * bh) return null;
-    return [bw, bh].map(n => Math.ceil(n * 1.25 / 128) * 128);
+    const size = [bw, bh].map(n => Math.ceil(n * 1.25 / 128) * 128);
+    return size[0] === canvas.width && size[1] === canvas.height ? null : size;
   }
 }
 
 class OrrerySurfaces {
+  static viewMatrix(yaw, elevation) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), ce = Math.cos(elevation), se = Math.sin(elevation);
+    return [cy, -sy, 0, sy * se, cy * se, ce, -sy * ce, -cy * ce, se];
+  }
+
   static visibleBox(ctx, x, y, radius, extent, dpr, resolution = dpr) {
     const [x0, y0] = [Math.max(0, x - radius * extent), Math.max(0, y - radius * extent)];
     const [x1, y1] = [Math.min(ctx.canvas.width / dpr, x + radius * extent), Math.min(ctx.canvas.height / dpr, y + radius * extent)];
@@ -32,7 +38,7 @@ class OrrerySurfaces {
   sunAzimuth(name, days) {
     const pos = this.orbitPosition(name, days);
     if (!pos) return 0;
-    const tilt = this.tilts[name] * Math.PI / 180;
+    const tilt = this.tilts[name];
     return Math.atan2(-pos.y * Math.cos(tilt) + pos.z * Math.sin(tilt), -pos.x);
   }
 
@@ -71,6 +77,7 @@ class OrrerySurfaces {
     this.detailAfter = 0;
     this.revision = 0;
     this.renderScale = 1;
+    this.sunFraction = 0.3;
     this.maps = {};
     this.time = 0;
     this.days = 0;
@@ -91,10 +98,9 @@ class OrrerySurfaces {
       [2.6, 0.43, 0.13, 0.1, 0.5]
     ];
 
-    const materials = new URLSearchParams(location.search).get("materials");
+    const options = new URLSearchParams(location.search), materials = options.get("materials"), sun = options.get("sun");
     this.matteo = materials === "matteo";
     this.matteoSun = materials !== "original";
-    const sun = new URLSearchParams(location.search).get("sun");
     const sunColours = {
       golden: [1, 0.88, 0.7],
       white: [1, 1, 1],
@@ -105,11 +111,25 @@ class OrrerySurfaces {
     this.sunColour = sunColours[sun] || sunColours.golden;
     this.sunPreserveColour = !["white", "amber", "orange", "red"].includes(sun);
     this.photosphere = !sun;
-    if (new URLSearchParams(location.search).get("materials") === "pedro") this.loadPedro();
-    if (new URLSearchParams(location.search).get("sun") === "custom") this.loadCustomSun();
-    this.tilts = { sun: 56, mercury: 0.03, venus: 177.4, earth: 23.44, mars: 25.19, jupiter: 3.13, saturn: 26.73, uranus: 97.77, neptune: 28.32 };
-    if (this.gl) this.program = this.initialise();
-    this.flareOptions = [materials, sun];
+    this.flaresWanted = this.matteoSun && sun !== "custom" && materials !== "pedro" && options.get("flares") !== "off";
+    if (materials === "pedro") this.loadPedro();
+    if (sun === "custom") this.loadCustomSun();
+    this.layers = this.gl ? { mercury: ["mercury-relief"], earth: ["clouds", "land", "night"], mars: ["mars-relief"] } : {};
+    this.flatness = { jupiter: 0.935, saturn: 0.902, uranus: 0.977, neptune: 0.983 };
+    this.air = {
+      venus: [0.92, 0.74, 0.45, 0.5], earth: [0.16, 0.42, 1, 1], mars: [0.75, 0.42, 0.26, 0.35], jupiter: [0.6, 0.5, 0.42, 0.25],
+      saturn: [0.75, 0.62, 0.42, 0.25], uranus: [0.34, 0.62, 0.68, 0.45], neptune: [0.16, 0.42, 0.68, 0.5]
+    };
+    const tilts = { sun: 56, mercury: 0.03, venus: 177.4, earth: 23.44, mars: 25.19, jupiter: 3.13, saturn: 26.73, uranus: 97.77, neptune: 28.32 };
+    this.tilts = Object.fromEntries(Object.entries(tilts).map(([name, degrees]) => [name, degrees * Math.PI / 180]));
+    if (this.gl) {
+      const gl = this.gl;
+      this.program = this.initialise();
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
     this.requested = {};
     this.retryAfter = {};
     this.detailRadii = {};
@@ -120,26 +140,28 @@ class OrrerySurfaces {
     this.want("sun", 0)
       .then(() => {
         this.previewsStarted = true;
+        if (this.gl) this.load("ring", "assets/planets/textures/saturn-ring.png?v=20261225-measured");
         return Promise.all(planets.map(name => this.want(name, 0)));
       })
       .then(() => {
-        this.upgrades = true;
-        if (!this.matteoSun) this.load("corona", "assets/planets/textures/sun-sdo.jpg");
-        if (this.matteo) {
-          for (const name of ["clouds", "land", "night"]) this.load(name, `assets/planets/textures/matteo/${name}.jpg`);
-        }
+        this.upgrades = Boolean(this.gl);
+        if (this.gl && !this.matteoSun) this.load("corona", "assets/planets/textures/sun-sdo.jpg");
       });
   }
 
   textureWidth(name) {
-    return (name === "sun" ? !this.matteoSun : ["earth", "mars", "uranus", "neptune"].includes(name)) ? 4096 : 2048;
+    return (name === "sun" ? !this.matteoSun : !["mercury", "venus", "saturn", "land", "night"].includes(name)) ? 4096 : 2048;
+  }
+
+  extent(name) {
+    return name === "saturn" ? 2.4 : 1.25;
   }
 
   textureSource(name, width) {
     const useMatteo = name === "sun" ? this.matteoSun : name === "earth" && this.matteo;
     const file = useMatteo ? `matteo/${name}` : name === "sun" ? "sun-global" : name;
     const size = width === 1024 ? "-preview" : width < this.textureWidth(name) ? `-${width}` : "";
-    return `assets/planets/textures/web/${file}${size}.webp?v=20261015-progressive`;
+    return `assets/planets/textures/web/${file}${size}.webp?v=20261225-measured`;
   }
 
   want(name, radiusPx) {
@@ -152,23 +174,25 @@ class OrrerySurfaces {
   updateTextures(names) {
     for (const name of this.previewsStarted ? Object.keys(this.tilts) : ["sun"]) this.want(name, 0);
     const idle = this.clock >= this.detailAfter;
-    const next = this.uploads.findIndex(([name]) => idle || !this.maps[name]);
+    const next = this.uploads.findIndex(([name, image]) => idle || !this.maps[name] && image.width * image.height <= 1024 * 512);
     if (next >= 0) this.upload(...this.uploads.splice(next, 1)[0]);
     if (!this.upgrades || !idle || this.requested[this.detailRequest]) return;
-    const chapterRadius = 0.3 * Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
+    const chapterRadius = name => (name === "sun" ? this.sunFraction : 0.3) * Math.min(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
     const bodies = names[0] === "system" ? Object.keys(this.detailRadii) : names.filter(name => name !== "system");
     for (const [i, name] of bodies.entries()) {
-      const radius = names[0] === "system" || i === 0 ? this.detailRadii[name] || 0 : chapterRadius;
-      if (!this.want(name, radius)) continue;
-      this.detailRequest = name;
+      if (i && this.flaresRequested && !this.flaresDone) break;
+      const radius = names[0] === "system" || i === 0 ? this.detailRadii[name] || 0 : chapterRadius(name);
+      const detail = [name, ...this.layers[name] || []].find(map => this.want(map, radius));
+      if (!detail) continue;
+      this.detailRequest = detail;
       break;
     }
   }
 
-  async loadFlares(materials, sun) {
-    if (!this.matteoSun || sun === "custom" || materials === "pedro" || new URLSearchParams(location.search).get("flares") === "off") return;
+  async loadFlares() {
+    if (!this.flaresWanted) return;
     try {
-      const { SolarFlares } = await import("./solar-flares.js?v=20261016-merged");
+      const { SolarFlares } = await import("./solar-flares.js?v=20261226-flares");
       this.flares = await SolarFlares.create(this.regions, this.sunColour, this.sunPreserveColour, new CanvasFit());
     } catch (error) {
       console.error("Solar flares could not load. Keeping the Sun surface.", error);
@@ -226,6 +250,11 @@ class OrrerySurfaces {
       uniform sampler2D clouds;
       uniform sampler2D land;
       uniform sampler2D night;
+      uniform sampler2D ring;
+      uniform sampler2D terrain;
+      uniform float relief;
+      uniform float flatness;
+      uniform vec4 air;
       uniform float matteo;
       uniform vec3 sunColour;
       uniform float sunPreserveColour;
@@ -238,12 +267,23 @@ class OrrerySurfaces {
       uniform float discPx;
       uniform float time;
       uniform vec3 light;
+      uniform vec4 regions[5];
       const float PI = 3.14159265359;
       vec3 linearColour(vec3 colour) {
         return mix(pow((colour + 0.055) / 1.055, vec3(2.4)), colour / 12.92, step(colour, vec3(0.04045)));
       }
       vec3 displayColour(vec3 colour) {
         return mix(1.055 * pow(colour, vec3(1.0 / 2.4)) - 0.055, colour * 12.92, step(colour, vec3(0.0031308)));
+      }
+      vec3 expose(vec3 colour) {
+        return displayColour(1.0 - exp(-colour * 2.1));
+      }
+      vec3 toLocal(vec3 p) {
+        vec3 world = view * p;
+        return vec3(world.x, world.y * cos(tilt) - world.z * sin(tilt), world.y * sin(tilt) + world.z * cos(tilt));
+      }
+      vec3 spun(vec3 p) {
+        return vec3(mat2(cos(phase), sin(phase), -sin(phase), cos(phase)) * p.xy, p.z);
       }
       #ifdef DETAIL
       vec3 hash33(vec3 p) {
@@ -260,36 +300,46 @@ class OrrerySurfaces {
                        mix(hash33(cell + vec3(0, 1, 1)).x, hash33(cell + vec3(1, 1, 1)).x, f.x), f.y), f.z);
       }
       float granulation(vec3 p) {
-        vec3 cell = floor(p), f = fract(p);
+        p += 0.25 * sin(p.yzx * 1.9);
+        vec3 cell = floor(p - 0.5), f = p - cell;
         float d1 = 8.0, d2 = 8.0, bright = 0.0;
-        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) for (int k = 0; k < 2; k++) {
           vec3 o = vec3(float(i), float(j), float(k));
           vec3 h = hash33(cell + o);
-          vec3 q = o + 0.5 + 0.42 * sin(time * 0.35 + 6.2831 * h) - f;
+          vec3 q = o + 0.14 + 0.72 * abs(fract(h + time * 0.05) * 2.0 - 1.0) - f;
           float d = dot(q, q);
-          if (d < d1) { d2 = d1; d1 = d; bright = 0.5 + 0.5 * sin(time * 0.6 + 6.2831 * h.y); }
+          if (d < d1) { d2 = d1; d1 = d; bright = h.y; }
           else if (d < d2) d2 = d;
         }
         float lane = smoothstep(0.0, 0.16, sqrt(d2) - sqrt(d1));
         float dome = 1.06 - 0.22 * smoothstep(0.0, 0.55, sqrt(d1));
-        return (0.84 + 0.22 * bright) * dome * mix(0.7, 1.0, lane);
+        return (0.84 + 0.22 * bright) * dome * mix(0.76, 1.0, lane) * 1.08;
+      }
+      float activity(vec3 p) {
+        float shade = 1.0;
+        for (int i = 0; i < 5; i++) {
+          float size = regions[i].w;
+          vec3 away = p - regions[i].xyz, east = normalize(vec3(-regions[i].y, regions[i].x, 0.0)) * size * 0.55;
+          if (length(away) > size * 3.5) continue;
+          float patches = smoothstep(0.35, 0.75, valueNoise(p * 26.0) * 0.6 + valueNoise(p * 61.0) * 0.4);
+          float spot = min(length(away - east), 1.5 * length(away + east)) / size + valueNoise(p * 90.0) * 0.1;
+          shade += 0.45 * patches * exp(-dot(away, away) / (size * size * 2.0));
+          shade *= mix(0.45, 1.0, smoothstep(0.16, 0.2, spot)) * mix(0.75, 1.0, smoothstep(0.3, 0.36, spot));
+        }
+        return shade;
       }
       #endif
       vec3 photosphereColour(float intensity, float mu, float shade) {
-        float t = clamp(mix(0.5, intensity, 0.6), 0.0, 1.0);
-        float heat = clamp((0.25 + 0.75 * t) * (1.0 - 0.75 * (1.0 - pow(mu, 0.55))) * shade, 0.0, 1.0);
-        vec3 ramp = heat < 0.5
-          ? mix(vec3(0.55, 0.07, 0.01), vec3(0.95, 0.28, 0.04), smoothstep(0.05, 0.5, heat))
-          : mix(vec3(0.95, 0.28, 0.04), vec3(1.0, 0.66, 0.26), smoothstep(0.5, 0.95, heat));
-        return displayColour(ramp * heat * 1.4);
+        float heat = (0.76 + 0.44 * intensity) * (0.4 + 0.6 * pow(mu, 0.8)) * shade;
+        return expose(vec3(1.4, 0.45, 0.1) * pow(vec3(heat), vec3(1.6, 2.6, 3.6)));
       }
-      vec3 surfaceColour(vec2 uv) {
+      vec3 mapColour(sampler2D map, vec2 uv) {
         ${gradients ? `
           vec2 dx = dFdx(uv), dy = dFdy(uv);
           dx.x -= floor(dx.x + 0.5);
           dy.x -= floor(dy.x + 0.5);
-          return texture2DGradEXT(surface, uv, dx, dy).rgb;
-        ` : "return texture2D(surface, uv).rgb;"}
+          return texture2DGradEXT(map, uv, dx, dy).rgb;
+        ` : "return texture2D(map, uv).rgb;"}
       }
       vec3 rotate(vec3 p, float angle) {
         float c = cos(angle), s = sin(angle);
@@ -297,6 +347,16 @@ class OrrerySurfaces {
         return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1.0 - c);
       }
       vec4 prominence() {
+        if (photosphere > 0.5) {
+          float height = max(0.0, length(point) - 1.0), streamers = 0.5;
+          if (height > 0.25) return vec4(0.0);
+          #ifdef DETAIL
+          vec3 way = spun(toLocal(vec3(normalize(point), 0.0)));
+          streamers = valueNoise(way * 9.0 + time * 0.03) * 0.6 + valueNoise(way * 31.0 - time * 0.05) * 0.4;
+          #endif
+          float glow = 0.55 * exp(-height * 45.0) + 0.7 * streamers * streamers * exp(-height * 9.0);
+          return vec4(1.0, 0.56, 0.24, glow * (1.0 - smoothstep(0.1, 0.25, height)));
+        }
         if (matteo > 0.5) return vec4(displayColour(sunColour), 0.12 * exp(-(length(point) - 1.0) * 42.0));
         vec3 right = rotate(vec3(0.852525, 0.522687, 0.0), -phase);
         vec3 up = rotate(vec3(-0.433333, 0.706776, 0.559193), -phase);
@@ -313,70 +373,109 @@ class OrrerySurfaces {
         float alpha = min(0.82, plasma * 3.35) * (1.0 - smoothstep(1.18, 1.25, length(point)));
         return vec4(colour * vec3(1.16, 0.7, 0.3), alpha);
       }
-      vec3 earthMaterial(vec3 colour, vec3 n, vec2 uv) {
-        float daylight = max(0.0, dot(n, light));
-        float ocean = texture2D(land, uv).r;
-        float grey = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-        colour = mix(colour, vec3(grey), ocean * 0.9);
-        vec2 cloudUV = vec2(fract(uv.x + phase * 0.006), uv.y);
-        float cloud = texture2D(clouds, cloudUV).r;
-        float shadow = texture2D(clouds, cloudUV + vec2(0.002, -0.001)).r;
-        colour *= (0.025 + 1.15 * daylight) * (1.0 - shadow * 0.45);
-        float specular = pow(max(0.0, dot(n, normalize(light + vec3(0.0, 0.0, 1.0)))), 70.0);
-        colour += vec3(0.8, 0.87, 1.0) * specular * ocean * (1.0 - cloud) * 0.55;
-        colour += texture2D(night, uv).rgb * vec3(1.0, 0.68, 0.3) * (1.0 - smoothstep(0.0, 0.22, daylight));
-        colour = mix(colour, vec3(0.12 + 0.95 * daylight), clamp(cloud * 1.25, 0.0, 1.0));
-        return mix(colour, vec3(0.18, 0.43, 0.85) * (0.2 + daylight), 0.65 * pow(1.0 - n.z, 3.0));
+      vec4 ringTexel(float radius, float blur) {
+        vec2 uv = vec2((radius - 1.2363) / 1.0931, 0.5);
+        return ${gradients ? "texture2DLodEXT(ring, uv, blur)" : "texture2D(ring, uv)"} * step(abs(uv.x - 0.5), 0.5);
+      }
+      vec4 ringLight(vec3 round, out float depth) {
+        vec3 right = toLocal(vec3(1.0, 0.0, 0.0)), up = toLocal(vec3(0.0, 1.0, 0.0)), ray = toLocal(vec3(0.0, 0.0, 1.0));
+        ray.z = abs(ray.z) < 0.001 ? 0.001 : ray.z;
+        right -= ray * right.z / ray.z;
+        up -= ray * up.z / ray.z;
+        vec3 origin = toLocal(vec3(point, 0.0)), hit = right * point.x + up * point.y;
+        depth = -origin.z / ray.z;
+        float radius = length(hit.xy);
+        vec2 away = hit.xy / max(radius, 0.001);
+        float pixel = length(vec2(dot(away, right.xy), dot(away, up.xy))) / discPx;
+        vec4 texel = ringTexel(radius, log2(max(1.0, pixel * 3747.0)));
+        vec3 sun = toLocal(light), axis = normalize(sun * round);
+        float along = dot(hit * round, axis), lit = along < 0.0 ? smoothstep(0.985, 1.015, length(hit * round - axis * along)) : 1.0;
+        float side = ray.z * sun.z > 0.0 ? 1.0 : 0.3;
+        return vec4(expose(linearColour(texel.rgb) * (0.01 + 1.4 * lit * side)), texel.a);
+      }
+      vec4 airLight(float height) {
+        float mu = dot(normalize(vec3(point, 0.0)), light);
+        vec3 colour = displayColour(air.rgb);
+        if (kind == 1.0) colour = mix(vec3(1.0, 0.5, 0.25), colour, smoothstep(-0.1, 0.25, mu));
+        return vec4(colour, air.a * 0.75 * exp(-max(0.0, height) * 75.0) * smoothstep(-0.25, 0.4, mu));
+      }
+      vec3 planetColour(vec3 texel, vec2 uv, vec3 n, vec3 up, vec3 place) {
+        vec3 sun = toLocal(light), albedo = linearColour(texel), slope = up;
+        vec3 east = normalize(vec3(-up.y, up.x, 0.0)), north = cross(up, east);
+        if (relief > 0.5) {
+          vec3 facet = mapColour(terrain, uv) * 2.0 - 1.0;
+          slope = east * facet.x + north * facet.y + up * facet.z;
+        }
+        float mu = dot(n, light);
+        float day = max(0.0, dot(normalize(slope), sun)) * smoothstep(-0.04, 0.1, mu);
+        day = mix(day, smoothstep(-0.12, 1.0, mu), air.a * 0.6);
+        float ambient = mix(0.16, 0.004, smoothstep(24.0, 90.0, discPx));
+        vec3 colour = albedo * (day + ambient);
+        if (kind == 1.0) {
+          float ocean = mapColour(land, uv).r, cloud = smoothstep(0.08, 0.85, mapColour(clouds, uv).r);
+          vec2 sunward = vec2(dot(sun, east), -dot(sun, north)) * 0.0022;
+          float shadow = smoothstep(0.08, 0.85, mapColour(clouds, uv + sunward).r);
+          float gloss = pow(max(0.0, dot(n, normalize(light + vec3(0.0, 0.0, 1.0)))), 110.0);
+          colour = albedo * (day * (1.0 - 0.55 * shadow) + ambient) + vec3(1.0, 0.9, 0.75) * gloss * ocean * (1.0 - cloud) * 0.16;
+          vec3 sunset = mix(vec3(1.0, 0.42, 0.16), vec3(1.0), smoothstep(0.0, 0.3, mu));
+          colour = mix(colour, sunset * (0.75 * day + ambient * 0.5), cloud * 0.92);
+          colour += linearColour(mapColour(night, uv)) * vec3(1.6, 1.0, 0.45) * (1.0 - smoothstep(-0.12, 0.04, mu)) * (1.0 - 0.7 * cloud);
+        }
+        if (kind == 3.0 && place.z * sun.z < 0.0) colour *= 1.0 - 0.8 * ringTexel(length((place - sun * place.z / sun.z).xy), 4.0).a;
+        vec3 dusk = kind == 1.0 ? vec3(0.6, 0.2, 0.07) : air.rgb * 0.4;
+        vec3 scatter = mix(dusk, air.rgb, smoothstep(-0.1, 0.22, mu)) * smoothstep(-0.18, 0.45, mu) * 0.7;
+        return expose(mix(colour, scatter, air.a * (0.02 + 0.85 * pow(1.0 - max(0.0, n.z), 3.2))));
       }
       void main() {
-        float r2 = dot(point, point);
+        vec3 round = vec3(1.0, 1.0, 1.0 / flatness), ray = toLocal(vec3(0.0, 0.0, 1.0)) * round, origin = toLocal(vec3(point, 0.0)) * round;
+        float a = dot(ray, ray), b = dot(origin, ray), inside = b * b - a * (dot(origin, origin) - 1.0);
+        float r2 = kind == 2.0 ? dot(point, point) : 1.0 - inside / a;
+        float depth = -2.0;
+        vec4 behind = kind == 2.0 ? (r2 > 0.98 ? prominence() : vec4(0.0)) : kind == 3.0 ? ringLight(round, depth) : airLight(sqrt(r2) - 1.0);
         if (r2 > 1.0) {
-          if (kind == 2.0) gl_FragColor = prominence();
-          else if (kind == 1.0) {
-            float a = 0.28 * exp(-(sqrt(r2) - 1.0) * 130.0) * smoothstep(-0.2, 0.3, dot(normalize(vec3(point, 0.0)), light));
-            gl_FragColor = vec4(0.22, 0.48, 0.92, a);
-          } else gl_FragColor = vec4(0.0);
+          gl_FragColor = behind;
           return;
         }
         vec3 n = vec3(point, sqrt(1.0 - r2));
-        vec3 world = view * n;
-        vec3 local = vec3(world.x, world.y * cos(tilt) - world.z * sin(tilt), world.y * sin(tilt) + world.z * cos(tilt));
+        float reach = (sqrt(max(0.0, inside)) - b) / a;
+        vec3 local = kind == 2.0 ? toLocal(n) : origin + ray * reach;
         vec2 uv = vec2(fract(atan(local.y, local.x) / (2.0 * PI) + 0.5 + phase / (2.0 * PI)), 0.5 - asin(clamp(local.z, -1.0, 1.0)) / PI);
-        vec3 frame = vec3(mat2(cos(phase), sin(phase), -sin(phase), cos(phase)) * local.xy, local.z);
+        vec3 frame = spun(local);
         #ifdef DETAIL
-        if (kind == 2.0 && photosphere > 0.5) uv += (vec2(valueNoise(frame * 3.0 + time * 0.02), valueNoise(frame * 3.0 + 17.0 - time * 0.02)) - 0.5) * 0.012;
+        if (kind == 2.0 && photosphere > 0.5) uv += 0.003 * sin(frame.yz * 7.0 + frame.zx * 4.0 + time * 0.05);
         #endif
-        vec3 colour = surfaceColour(uv);
+        vec3 colour = mapColour(surface, uv);
+        float cover = smoothstep(0.0, edge, 1.0 - sqrt(r2)), alpha = mix(behind.a, 1.0, cover);
         if (kind == 2.0) {
           if (matteo > 0.5) {
-            vec2 spun = mat2(cos(phase), sin(phase), -sin(phase), cos(phase)) * local.xy;
-            vec2 capUV = vec2(atan(local.z, spun.x) / (2.0 * PI) + 0.5, 0.5 + asin(clamp(spun.y, -1.0, 1.0)) / PI);
-            colour = mix(colour, surfaceColour(capUV), smoothstep(0.8, 0.94, abs(local.z)));
+            vec2 capUV = vec2(atan(local.z, frame.x) / (2.0 * PI) + 0.5, 0.5 + asin(clamp(frame.y, -1.0, 1.0)) / PI);
+            colour = mix(colour, mapColour(surface, capUV), smoothstep(0.8, 0.94, abs(local.z)));
             float intensity = dot(linearColour(colour), vec3(0.2126, 0.7152, 0.0722));
             vec3 emission = mix(vec3(intensity), linearColour(colour), sunPreserveColour);
             float shade = 1.0;
             #ifdef DETAIL
             if (photosphere > 0.5) {
-              float cells = smoothstep(2.0, 5.0, discPx / 500.0) * n.z;
-              if (cells > 0.001) shade = mix(1.0, granulation(frame * 500.0), cells);
+              float cells = smoothstep(800.0, 2000.0, discPx), grains = smoothstep(150.0, 400.0, discPx) * (1.0 - cells) * n.z;
+              shade = activity(frame) * (1.0 - 0.22 * cells);
+              if (grains > 0.001) shade *= mix(1.0, granulation(frame * 70.0), grains);
+              if (cells > 0.001) shade *= mix(1.0, granulation(frame * 400.0), cells * n.z);
             }
             #endif
             colour = photosphere > 0.5 ? photosphereColour(intensity, n.z, shade) : displayColour(sunColour * emission * 0.82 * (0.96 + 0.04 * n.z));
           } else colour *= 0.96 + 0.04 * n.z;
-        } else if (kind == 1.0 && matteo > 0.5) {
-          colour = earthMaterial(colour, n, uv);
         } else {
-          float day = max(0.0, dot(n, light));
-          vec3 night = mix(vec3(dot(colour, vec3(0.2126, 0.7152, 0.0722))), colour, 0.85) * vec3(0.3, 0.32, 0.36);
-          colour = colour * day + night * (1.0 - day);
-          if (kind == 1.0) colour = mix(colour, vec3(0.23, 0.47, 0.78) * smoothstep(-0.1, 0.3, dot(n, light)), 0.28 * pow(1.0 - n.z, 3.0));
+          vec3 up = normalize(local * round);
+          n = vec3(dot(up, toLocal(vec3(1.0, 0.0, 0.0))), dot(up, toLocal(vec3(0.0, 1.0, 0.0))), dot(up, toLocal(vec3(0.0, 0.0, 1.0))));
+          colour = mix(behind.rgb * behind.a, planetColour(colour, uv, n, up, local / round), cover) / max(alpha, 0.001);
+          if (depth > reach) colour = mix(colour, behind.rgb, behind.a);
         }
-        gl_FragColor = vec4(colour, smoothstep(0.0, edge, 1.0 - sqrt(r2)));
+        gl_FragColor = vec4(colour, alpha);
       }
     `);
     const program = gl.createProgram();
     gl.attachShader(program, vertex);
     gl.attachShader(program, fragment);
+    gl.bindAttribLocation(program, 0, "position");
     gl.linkProgram(program);
     gl.deleteShader(vertex);
     gl.deleteShader(fragment);
@@ -397,18 +496,8 @@ class OrrerySurfaces {
     if (this.compilation && !gl.getProgramParameter(this.program, this.compilation.COMPLETION_STATUS_KHR)) return false;
     if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(this.program));
     gl.useProgram(this.program);
-    this.buffer ||= gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(this.program, "position");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    this.uniforms = Object.fromEntries(["surface", "corona", "clouds", "land", "night", "matteo", "sunColour", "sunPreserveColour", "view", "tilt", "phase", "kind", "edge", "photosphere", "discPx", "time", "light", "window"].map(name => [name, gl.getUniformLocation(this.program, name)]));
-    gl.uniform1i(this.uniforms.surface, 0);
-    gl.uniform1i(this.uniforms.corona, 1);
-    gl.uniform1i(this.uniforms.clouds, 2);
-    gl.uniform1i(this.uniforms.land, 3);
-    gl.uniform1i(this.uniforms.night, 4);
+    this.uniforms = Object.fromEntries(["surface", "corona", "clouds", "land", "night", "ring", "terrain", "relief", "flatness", "air", "matteo", "sunColour", "sunPreserveColour", "view", "tilt", "phase", "kind", "edge", "photosphere", "discPx", "time", "light", "regions", "window"].map(name => [name, gl.getUniformLocation(this.program, name)]));
+    ["surface", "corona", "clouds", "land", "night", "ring", "terrain"].forEach((name, i) => gl.uniform1i(this.uniforms[name], i));
     this.ready = true;
     return true;
   }
@@ -476,7 +565,7 @@ class OrrerySurfaces {
     this.drawn = {};
     if (!this.gl || this.pedro) return;
     const resolution = dpr * this.renderScale;
-    const items = bodies.map(([name, x, y, radius, light = [-0.35, 0.28, 0.9]]) => ({ name, radius, light, box: OrrerySurfaces.visibleBox(ctx, x, y, radius, 1.25, dpr, resolution) }))
+    const items = bodies.map(([name, x, y, radius, light = [-0.35, 0.28, 0.9]]) => ({ name, radius, light, box: OrrerySurfaces.visibleBox(ctx, x, y, radius, this.extent(name), dpr, resolution) }))
       .filter(({ name, radius, box }) => this.maps[name] && radius > 0 && box && !(name === "sun" && this.customSun))
       .sort((a, b) => b.box.dh - a.box.dh);
     if (!items.length || !this.prepare()) return;
@@ -492,52 +581,49 @@ class OrrerySurfaces {
     const size = this.fit.size(this.canvas, { bw: Math.ceil(width / 128) * 128, bh: Math.ceil((bottom + row) / 128) * 128 }, this.clock);
     if (size) [this.canvas.width, this.canvas.height] = size;
     this.gl.clear(this.gl.COLOR_BUFFER_BIT);
-    for (const item of items) this.render(item, yaw, elevation, dpr, resolution);
+    for (const item of items) this.render(item, OrrerySurfaces.viewMatrix(yaw, elevation), dpr, resolution);
   }
 
-  render(item, yaw, elevation, dpr, resolution) {
+  render(item, view, dpr, resolution) {
     const { name, radius, light, box } = item;
     if ([name, "system"].includes(this.detailBody)) this.detailRadii[name] = radius * dpr;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), ce = Math.cos(elevation), se = Math.sin(elevation);
-    const view = [cy, -sy, 0, sy * se, cy * se, ce, -sy * ce, -cy * ce, se];
-    const tilt = this.tilts[name] * Math.PI / 180;
-    const phase = this.spinOf(name);
-    item.phase = phase;
+    item.phase = this.spinOf(name);
     this.drawn[name] = item;
     const gl = this.gl;
     gl.viewport(item.left, item.bottom, box.dw, box.dh);
     gl.uniform4fv(this.uniforms.window, box.window);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.maps[name].texture);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, (this.maps.corona || this.maps[name]).texture);
-    for (const [i, layer] of ["clouds", "land", "night"].entries()) {
-      gl.activeTexture(gl.TEXTURE2 + i);
+    for (const [i, layer] of [name, "corona", "clouds", "land", "night", "ring", `${name}-relief`].entries()) {
+      gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, (this.maps[layer] || this.maps[name]).texture);
     }
-    gl.uniform1f(this.uniforms.matteo, (name === "sun" ? this.matteoSun : this.matteo) ? 1 : 0);
+    gl.uniform1f(this.uniforms.matteo, this.matteoSun ? 1 : 0);
     gl.uniform3fv(this.uniforms.sunColour, this.sunColour);
     gl.uniform1f(this.uniforms.sunPreserveColour, this.sunPreserveColour ? 1 : 0);
     gl.uniformMatrix3fv(this.uniforms.view, false, view);
-    gl.uniform1f(this.uniforms.tilt, tilt);
-    gl.uniform1f(this.uniforms.phase, phase);
-    gl.uniform1f(this.uniforms.kind, name === "earth" ? 1 : name === "sun" ? 2 : 0);
+    gl.uniform1f(this.uniforms.tilt, this.tilts[name]);
+    gl.uniform1f(this.uniforms.phase, item.phase);
+    gl.uniform1f(this.uniforms.relief, this.maps[`${name}-relief`] ? 1 : 0);
+    gl.uniform1f(this.uniforms.flatness, this.flatness[name] || 1);
+    gl.uniform4fv(this.uniforms.air, this.air[name] || [0, 0, 0, 0]);
+    gl.uniform1f(this.uniforms.kind, { earth: this.layers.earth.every(layer => this.maps[layer]) ? 1 : 0, sun: 2, saturn: this.maps.ring ? 3 : 0 }[name] || 0);
     gl.uniform1f(this.uniforms.edge, 1 / (radius * resolution));
-    gl.uniform1f(this.uniforms.photosphere, this.photosphere ? 1 : 0);
+    gl.uniform1f(this.uniforms.photosphere, this.photosphere && this.matteoSun ? 1 : 0);
     gl.uniform1f(this.uniforms.discPx, radius * resolution);
     gl.uniform1f(this.uniforms.time, this.time);
+    gl.uniform4fv(this.uniforms.regions, this.regions.flatMap(([lon, lat, , width]) => [Math.cos(lon) * Math.cos(lat), Math.sin(lon) * Math.cos(lat), Math.sin(lat), width]));
     gl.uniform3fv(this.uniforms.light, light.map(v => v / Math.hypot(...light)));
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   draw(ctx, name, x, y, radius, yaw, elevation, dpr, light = [-0.35, 0.28, 0.9]) {
+    if (radius <= 0) return false;
     if (name === "sun" && this.customSun) return this.customSun.draw(ctx, x, y, radius, yaw, elevation, dpr, -this.spinOf("sun"));
-    if (this.pedro) return this.pedro.draw(ctx, name, x, y, radius, yaw, elevation, dpr, -this.spinOf(name), this.tilts[name] * Math.PI / 180);
-    if (!this.maps[name] || radius <= 0) return false;
+    if (this.pedro) return this.pedro.draw(ctx, name, x, y, radius, yaw, elevation, dpr, -this.spinOf(name), this.tilts[name]);
+    if (!this.maps[name]) return false;
     const resolution = dpr * this.renderScale;
-    if (!this.drawn[name] && !OrrerySurfaces.visibleBox(ctx, x, y, radius, 1.25, dpr, resolution)) return true;
+    if (!this.drawn[name] && !OrrerySurfaces.visibleBox(ctx, x, y, radius, this.extent(name), dpr, resolution)) return true;
     if (this.gl && !this.prepare()) return false;
-    const tilt = this.tilts[name] * Math.PI / 180;
+    const tilt = this.tilts[name], view = OrrerySurfaces.viewMatrix(yaw, elevation);
     let phase;
     if (this.gl) {
       if (!this.drawn[name]) this.prerender(ctx, [[name, x, y, radius, light]], yaw, elevation, dpr);
@@ -545,50 +631,42 @@ class OrrerySurfaces {
       phase = this.drawn[name].phase;
       ctx.drawImage(this.canvas, left, this.canvas.height - bottom - box.dh, box.dw, box.dh, box.x0, box.y0, box.w, box.h);
     } else {
-      if ([name, "system"].includes(this.detailBody)) this.detailRadii[name] = radius * dpr;
-      const cy = Math.cos(yaw), sy = Math.sin(yaw), ce = Math.cos(elevation), se = Math.sin(elevation);
-      const view = [cy, -sy, 0, sy * se, cy * se, ce, -sy * ce, -cy * ce, se];
       phase = this.spinOf(name);
       this.canvas.width = this.canvas.height = Math.max(16, Math.min(1536, Math.ceil(radius * 2.5 * resolution)));
       this.drawSoftware(name, view, tilt, phase, light);
       ctx.drawImage(this.canvas, x - radius * 1.25, y - radius * 1.25, radius * 2.5, radius * 2.5);
     }
     const flareBox = name === "sun" && this.flares && OrrerySurfaces.visibleBox(ctx, x, y, radius, this.flares.extent, dpr, resolution);
-    if (flareBox) this.flares.draw(ctx, flareBox, yaw, elevation, phase, this.apparentRate("sun"), tilt, this.time);
+    if (flareBox) this.flares.draw(ctx, flareBox, view, phase, this.apparentRate("sun"), tilt, this.time);
     if (name === "sun" && this.gl && !this.flaresRequested && this.maps.sun.width >= 1024) {
       this.flaresRequested = true;
       requestAnimationFrame(() => setTimeout(() => {
         if (this.photosphere) this.detailProgram = this.initialise(true);
-        this.loadFlares(...this.flareOptions);
+        this.loadFlares().then(() => this.flaresDone = true);
       }, 0));
     }
     return true;
   }
 
   surfacePixel(name, lon, lat) {
-    const map = this.maps[name];
+    const { width, height, pixels } = this.maps[name];
     const pixel = (u, v) => {
-      const x = Math.floor(((u % 1 + 1) % 1) * map.width);
-      const y = Math.min(map.height - 1, Math.floor(v * map.height));
-      const offset = (y * map.width + x) * 4;
-      return [0, 1, 2].map(c => map.pixels[offset + c] / 255);
+      const offset = (Math.min(height - 1, Math.floor(v * height)) * width + Math.floor(((u % 1 + 1) % 1) * width)) * 4;
+      return [pixels[offset] / 255, pixels[offset + 1] / 255, pixels[offset + 2] / 255];
     };
     const colour = pixel(lon / (Math.PI * 2) + 0.5, 0.5 - lat / Math.PI);
     if (name !== "sun" || !this.matteoSun) return colour;
     const z = Math.sin(lat);
-    const cap = pixel(Math.atan2(z, Math.cos(lat) * Math.cos(lon)) / (Math.PI * 2) + 0.5, 0.5 + Math.asin(Math.cos(lat) * Math.sin(lon)) / Math.PI);
     const t = Math.max(0, Math.min(1, (Math.abs(z) - 0.8) / 0.14));
+    if (!t) return colour;
+    const cap = pixel(Math.atan2(z, Math.cos(lat) * Math.cos(lon)) / (Math.PI * 2) + 0.5, 0.5 + Math.asin(Math.cos(lat) * Math.sin(lon)) / Math.PI);
     const weight = t * t * (3 - 2 * t);
     return colour.map((value, c) => value * (1 - weight) + cap[c] * weight);
   }
 
   static photospherePixel(intensity, mu) {
-    const t = Math.min(1, Math.max(0, 0.5 + (intensity - 0.5) * 0.6));
-    const heat = Math.min(1, Math.max(0, (0.25 + 0.75 * t) * (1 - 0.75 * (1 - mu ** 0.55))));
-    const smooth = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
-    const [edge, mid, core] = [[0.55, 0.07, 0.01], [0.95, 0.28, 0.04], [1, 0.66, 0.26]];
-    const [from, to, k] = heat < 0.5 ? [edge, mid, smooth(0.05, 0.5, heat)] : [mid, core, smooth(0.5, 0.95, heat)];
-    return from.map((value, c) => (value + (to[c] - value) * k) * heat * 1.4);
+    const heat = (0.76 + 0.44 * intensity) * (0.4 + 0.6 * mu ** 0.8);
+    return [1 - Math.exp(-2.1 * 1.4 * heat ** 1.6), 1 - Math.exp(-2.1 * 0.45 * heat ** 2.6), 1 - Math.exp(-2.1 * 0.1 * heat ** 3.6)];
   }
 
   drawSoftware(name, view, tilt, phase, light) {
@@ -598,7 +676,8 @@ class OrrerySurfaces {
     const image = ctx.createImageData(size, size);
     const toLinear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     const toDisplay = value => value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
-    const sunlight = light.map(v => v / Math.hypot(...light));
+    const sunlight = light.map(v => v / Math.hypot(...light)), shadow = [0.3, 0.32, 0.36];
+    const [cosTilt, sinTilt] = [Math.cos(tilt), Math.sin(tilt)];
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const nx = ((x + 0.5) / size * 2 - 1) * 1.25;
@@ -609,19 +688,24 @@ class OrrerySurfaces {
         const wx = view[0] * nx + view[3] * ny + view[6] * nz;
         const wy = view[1] * nx + view[4] * ny + view[7] * nz;
         const wz = view[2] * nx + view[5] * ny + view[8] * nz;
-        const lon = Math.atan2(wy * Math.cos(tilt) - wz * Math.sin(tilt), wx) + phase;
-        const lat = Math.asin(wy * Math.sin(tilt) + wz * Math.cos(tilt));
+        const lon = Math.atan2(wy * cosTilt - wz * sinTilt, wx) + phase;
+        const lat = Math.asin(wy * sinTilt + wz * cosTilt);
         const colour = this.surfacePixel(name, lon, lat);
         const target = (y * size + x) * 4;
-        const intensity = [0.2126, 0.7152, 0.0722].reduce((sum, weight, c) => sum + weight * toLinear(colour[c]), 0);
         let pixel;
-        if (name === "sun" && this.matteoSun && this.photosphere) pixel = OrrerySurfaces.photospherePixel(intensity, nz).map(toDisplay);
-        else if (name === "sun" && this.matteoSun) pixel = colour.map((value, c) => toDisplay((this.sunPreserveColour ? toLinear(value) : intensity) * 0.82 * (0.96 + 0.04 * nz) * this.sunColour[c]));
-        else if (name === "sun") pixel = colour.map(value => value * (0.96 + 0.04 * nz));
+        if (name === "sun" && this.matteoSun) {
+          const linear = [toLinear(colour[0]), toLinear(colour[1]), toLinear(colour[2])];
+          const intensity = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+          if (this.photosphere) {
+            const [r, g, b] = OrrerySurfaces.photospherePixel(intensity, nz);
+            pixel = [toDisplay(r), toDisplay(g), toDisplay(b)];
+          } else pixel = linear.map((value, c) => toDisplay((this.sunPreserveColour ? value : intensity) * 0.82 * (0.96 + 0.04 * nz) * this.sunColour[c]));
+        } else if (name === "sun") pixel = colour.map(value => value * (0.96 + 0.04 * nz));
         else {
           const day = Math.max(0, sunlight[0] * nx + sunlight[1] * ny + sunlight[2] * nz);
           const grey = 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2];
-          pixel = colour.map((value, c) => value * day + (grey + (value - grey) * 0.85) * [0.3, 0.32, 0.36][c] * (1 - day));
+          const tint = c => colour[c] * day + (grey + (colour[c] - grey) * 0.85) * shadow[c] * (1 - day);
+          pixel = [tint(0), tint(1), tint(2)];
         }
         for (let c = 0; c < 3; c++) image.data[target + c] = 255 * pixel[c];
         image.data[target + 3] = Math.min(255, (1 - r2) * size * 255);

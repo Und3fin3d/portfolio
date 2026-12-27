@@ -3,15 +3,14 @@
    Weights are base64 little-endian float32, row-major. */
 // @ts-check
 (() => {
-  const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById("nn-canvas"));
-  if (!canvas) return;
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("nn-canvas"));
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d", { willReadFrequently: true }));
   const hint = /** @type {HTMLElement} */ (document.getElementById("nn-hint"));
   const guessEl = /** @type {HTMLElement} */ (document.getElementById("nn-guess"));
   const confEl = /** @type {HTMLElement} */ (document.getElementById("nn-conf"));
   const barsEl = /** @type {HTMLElement} */ (document.getElementById("nn-bars"));
 
-  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#22283f";
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
 
   /* ---- crisp canvas at device pixel ratio ---- */
   const SIZE = 280;
@@ -37,15 +36,6 @@
       pct: /** @type {HTMLElement} */ (li.querySelector(".pct")) });
   }
 
-  const layer1 = /** @type {HTMLElement} */ (document.getElementById("nn-layer1"));
-  const layer2 = /** @type {HTMLElement} */ (document.getElementById("nn-layer2"));
-  layer1.style.gridTemplateColumns = "repeat(2, auto)";
-  layer2.style.gridTemplateColumns = "repeat(2, auto)";
-  /** @type {HTMLElement[]} */ const dots1 = [];
-  /** @type {HTMLElement[]} */ const dots2 = [];
-  for (let i = 0; i < 20; i++) { const s = document.createElement("span"); s.className = "nn-net__dot"; s.style.opacity = "0.08"; layer1.appendChild(s); dots1.push(s); }
-  for (let i = 0; i < 10; i++) { const s = document.createElement("span"); s.className = "nn-net__dot"; s.style.opacity = "0.08"; layer2.appendChild(s); dots2.push(s); }
-
   /* ---- weights ---- */
   /** @typedef {{ shape: number[], data: Float32Array }} Layer */
   /** @type {Record<string, Layer> | null} */
@@ -68,50 +58,52 @@
     })
     .catch(() => { hint.textContent = "could not load network weights"; });
 
-  /** @param {Layer} w  @param {Float32Array} x  @param {Layer} b  @param {Float32Array} out */
-  const matvec = (w, x, b, out) => {
-    const [rows, cols] = w.shape;
-    const wd = w.data, bd = b.data;
-    for (let r = 0; r < rows; r++) {
-      let s = bd[r];
-      const off = r * cols;
-      for (let c = 0; c < cols; c++) s += wd[off + c] * x[c];
-      out[r] = s;
-    }
-  };
+  /** @param {Layer} w  @param {Float32Array} x  @param {Layer} b */
+  const matvec = (w, x, b) => b.data.map((bias, r) => {
+    const cols = w.shape[1];
+    let s = bias;
+    for (let c = 0; c < cols; c++) s += w.data[r * cols + c] * x[c];
+    return s;
+  });
   /** @param {Float32Array} v */
-  const relu = v => { for (let i = 0; i < v.length; i++) if (v[i] < 0) v[i] = 0; };
+  const relu = v => v.map(z => Math.max(0, z));
+  /** @param {Float32Array} v */
+  const softmax = v => {
+    const m = Math.max(...v), exps = v.map(z => Math.exp(z - m));
+    const sum = exps.reduce((a, b) => a + b);
+    return exps.map(e => e / sum);
+  };
 
   /** @param {Float32Array} x */
   const forward = x => {
     const n = /** @type {Record<string, Layer>} */ (net);
-    const a1 = new Float32Array(20), a2 = new Float32Array(10), a3 = new Float32Array(10);
-    matvec(n.w1, x, n.b1, a1); relu(a1);
-    matvec(n.w2, a1, n.b2, a2); relu(a2);
-    matvec(n.w3, a2, n.b3, a3);
-    let m = -Infinity;
-    for (const v of a3) m = Math.max(m, v);
-    let sum = 0;
-    for (let i = 0; i < 10; i++) { a3[i] = Math.exp(a3[i] - m); sum += a3[i]; }
-    for (let i = 0; i < 10; i++) a3[i] /= sum;
-    return { a1, a2, probs: a3 };
+    const a1 = relu(matvec(n.w1, x, n.b1));
+    const a2 = relu(matvec(n.w2, a1, n.b2));
+    return softmax(matvec(n.w3, a2, n.b3));
+  };
+
+  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  /** @param {number} x0  @param {number} y0  @param {number} x1  @param {number} y1 */
+  const growInkBox = (x0, y0, x1, y1) => {
+    const pad = ctx.lineWidth / 2 + 2, fw = canvas.width;
+    const l = Math.max(0, Math.floor((Math.min(x0, x1) - pad) * dpr) & ~1), t = Math.max(0, Math.floor((Math.min(y0, y1) - pad) * dpr) & ~1);
+    const w = Math.min(fw, Math.ceil((Math.max(x0, x1) + pad) * dpr)) - l, h = Math.min(fw, Math.ceil((Math.max(y0, y1) + pad) * dpr)) - t;
+    if (w <= 0 || h <= 0) return;
+    const part = ctx.getImageData(l, t, w, h);
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        if (part.data[(y * w + x) * 4 + 3] > 20) {
+          if (l + x < minX) minX = l + x;
+          if (l + x > maxX) maxX = l + x;
+          if (t + y < minY) minY = t + y;
+          if (t + y > maxY) maxY = t + y;
+        }
+      }
+    }
   };
 
   /* ---- MNIST-style preprocessing: crop, fit to 20px, centre by mass ---- */
   const preprocess = () => {
-    const full = ctx.getImageData(0, 0, SIZE * dpr, SIZE * dpr);
-    const fw = SIZE * dpr;
-    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
-    for (let y = 0; y < full.height; y += 2) {
-      for (let x = 0; x < fw; x += 2) {
-        if (full.data[(y * fw + x) * 4 + 3] > 20) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
     if (maxX < 0) return null;
 
     const bw = maxX - minX + 1, bh = maxY - minY + 1;
@@ -145,20 +137,12 @@
     return x;
   };
 
-  /** @param {HTMLElement[]} dots  @param {Float32Array} acts */
-  const setDots = (dots, acts) => {
-    let max = 0;
-    for (const v of acts) max = Math.max(max, v);
-    dots.forEach((d, i) => { d.style.opacity = String(max > 0 ? 0.08 + 0.92 * (acts[i] / max) : 0.08); });
-  };
-
   const predict = () => {
     if (!net) return;
     const x = preprocess();
     if (!x) return;
-    const { a1, a2, probs } = forward(x);
-    let best = 0;
-    for (let i = 1; i < 10; i++) if (probs[i] > probs[best]) best = i;
+    const probs = forward(x);
+    const best = probs.indexOf(Math.max(...probs));
     guessEl.textContent = String(best);
     confEl.textContent = `p = ${(probs[best] * 100).toFixed(1)}%`;
     bars.forEach((b, i) => {
@@ -166,8 +150,6 @@
       b.pct.textContent = `${(probs[i] * 100).toFixed(1)}%`;
       b.li.classList.toggle("is-top", i === best);
     });
-    setDots(dots1, a1);
-    setDots(dots2, a2);
     hint.textContent = "the network is live: keep drawing";
   };
 
@@ -175,41 +157,29 @@
     guessEl.textContent = "·";
     confEl.textContent = "";
     bars.forEach(b => { b.fill.style.transform = "scaleX(0)"; b.pct.textContent = "–"; b.li.classList.remove("is-top"); });
-    [...dots1, ...dots2].forEach(d => (d.style.opacity = "0.08"));
-  };
-
-  const drawStarterDigit = async () => {
-    const response = await fetch("firstdraw.json");
-    if (!response.ok) {
-      throw new Error(`Failed to load firstdraw.json: ${response.status}`);
-    }
-
-    const [first, ...points] = await response.json();
-    if (!first) return;
-
-    ctx.clearRect(0, 0, SIZE, SIZE);
-    clearPrediction();
-    hasStarterDigit = true;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(first.x, first.y);
-
-    for (const point of points) {
-      ctx.lineTo(point.x, point.y);
-    }
-
-    ctx.stroke();
-    ctx.restore();
-
-    predict();
-    hint.textContent = "sample digit: draw to replace it";
   };
 
   const reset = () => {
     ctx.clearRect(0, 0, SIZE, SIZE);
+    minX = minY = Infinity; maxX = maxY = -1;
     hasStarterDigit = false;
     clearPrediction();
     hint.textContent = "draw a digit";
+  };
+
+  const drawStarterDigit = async () => {
+    const response = await fetch("firstdraw.json");
+    if (!response.ok) throw new Error(String(response.status));
+
+    const points = await response.json();
+    reset();
+    hasStarterDigit = true;
+    ctx.beginPath();
+    for (const { x, y } of points) ctx.lineTo(x, y);
+    ctx.stroke();
+    growInkBox(0, 0, SIZE, SIZE);
+    predict();
+    hint.textContent = "sample digit: draw to replace it";
   };
 
   drawStarterDigit().catch(() => { hint.textContent = "could not load the sample digit"; });
@@ -231,18 +201,14 @@
   canvas.addEventListener("pointerdown", e => {
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
-    if (hasStarterDigit) {
-      ctx.clearRect(0, 0, SIZE, SIZE);
-      hasStarterDigit = false;
-      clearPrediction();
-      hint.textContent = "draw a digit";
-    }
+    if (hasStarterDigit) reset();
     document.dispatchEvent(new CustomEvent("portfolio-engagement", { detail: "Neural network used" }));
     drawing = true;
     last = pos(e);
     ctx.beginPath();
     ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.fill();
+    growInkBox(last.x, last.y, last.x, last.y);
     queuePredict();
   });
   canvas.addEventListener("pointermove", e => {
@@ -252,6 +218,7 @@
     ctx.moveTo(last.x, last.y);
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
+    growInkBox(last.x, last.y, p.x, p.y);
     last = p;
     queuePredict();
   });

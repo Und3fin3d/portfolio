@@ -7,27 +7,7 @@
   <title>How do the synapse models compare?</title>
   <link rel="stylesheet" href="../demo-nav.css?v=20260910-space">
   <style>
-    :root {
-      color-scheme: light;
-      --background: oklch(0.965 0.008 85);
-      --paper: oklch(0.992 0.006 85);
-      --ink: oklch(0.25 0.018 245);
-      --muted: oklch(0.48 0.025 245);
-      --line: oklch(0.86 0.015 85);
-      --electrical: oklch(0.55 0.14 58);
-      --biology: oklch(0.49 0.105 145);
-      --data: oklch(0.50 0.115 240);
-      --memristor: oklch(0.49 0.12 302);
-      --memristor-deep: oklch(0.42 0.115 315);
-      --input: var(--electrical);
-      --target: var(--data);
-      --tm: var(--biology);
-      --exp2: oklch(0.53 0.09 195);
-      --fan: var(--memristor);
-      --bohao: var(--memristor-deep);
-      --cursor: oklch(0.40 0.025 245);
-      --wash: oklch(0.95 0.025 240);
-    }
+    :root { color-scheme: light; }
 
     * { box-sizing: border-box; }
 
@@ -72,8 +52,8 @@
       border-bottom: 1px solid var(--line);
     }
 
-    .controls > *, .comparison, .scope-wrap, .notes > *, details { min-width: 0; }
-    .status, .legend, .score, .notes, details { overflow-wrap: anywhere; }
+    .controls > *, .comparison, .scope-wrap { min-width: 0; }
+    .status, .score { overflow-wrap: anywhere; }
 
     button {
       min-height: 44px;
@@ -135,8 +115,6 @@
       font-size: 16px;
     }
 
-    .status strong { display: inline-block; margin-right: 5px; }
-
     .comparison {
       background: var(--paper);
       border: 1px solid var(--line);
@@ -165,30 +143,6 @@
       border: 0;
     }
 
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 18px;
-      margin-top: 11px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .legend span { display: inline-flex; align-items: center; gap: 7px; }
-    .swatch { display: inline-block; width: 18px; height: 3px; }
-
-    details {
-      margin-top: 18px;
-      padding-top: 14px;
-      border-top: 1px solid var(--line);
-    }
-    summary {
-      min-height: 44px;
-      padding: 10px 0;
-      color: var(--data);
-      font-weight: bold;
-      cursor: pointer;
-    }
     .benchmark-intro { max-width: 72ch; color: var(--muted); font-size: 14px; }
     .scores { margin: 12px 0 0; border-top: 1px solid var(--line); }
     .score {
@@ -203,35 +157,9 @@
     .score-value { color: var(--ink); font-weight: bold; font-variant-numeric: tabular-nums; }
     .score-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 
-    .notes {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      margin-top: 18px;
-    }
-
-    .notes section {
-      min-width: 0;
-      padding: 17px;
-      background: var(--paper);
-      border: 1px solid var(--line);
-    }
-
-    .notes p, .notes li { color: var(--muted); font-size: 14px; }
-    .notes p + p { margin-top: 9px; }
-    .notes ul { margin: 10px 0 0; padding-left: 20px; }
-    .notes li + li { margin-top: 6px; }
-    code {
-      color: var(--ink);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-
     @media (max-width: 760px) {
       main { width: calc(100% - 20px); padding-top: 20px; }
       canvas { height: 620px; }
-      .notes { grid-template-columns: 1fr; }
       .controls button { flex: 1 1 0; }
       .controls #play { flex-basis: 100%; }
       .controls label {
@@ -248,8 +176,8 @@
       * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
     }
   </style>
-  <link rel="stylesheet" href="../mobile-demo.css?v=20260910-landscape4">
-  <link rel="stylesheet" href="../demo-theme.css?v=20260910-landscape4"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20260910-landscape4"></script>
+  <link rel="stylesheet" href="../mobile-demo.css?v=20261225-tidy">
+  <link rel="stylesheet" href="../demo-theme.css?v=20261225-tidy"><script src="../demo-theme.js?v=20260910-landscape4"></script><script src="../demo-visuals.js?v=20261226-neurons"></script>
 </head>
 <body data-demo="comparison">
 <nav class="demo-sequence" aria-label="Demo sequence">
@@ -320,13 +248,12 @@
 
 </main>
 
-<script src="model_output_comparison_data.js?v=20260910-scores"></script>
+<script src="model_output_comparison_compact.js?v=20261226-compact"></script>
 <script>
 (() => {
   "use strict";
 
   const canvas = document.getElementById("scope");
-  const context = canvas.getContext("2d");
   const playButton = document.getElementById("play");
   const pauseButton = document.getElementById("pause");
   const replayButton = document.getElementById("replay");
@@ -343,35 +270,22 @@
     if (value) value.textContent = `${score.overall_score.toFixed(1)} / 100`;
   }
 
-  if (!context || !platformData?.protocols) {
-    status.innerHTML = "The stored waveforms could not load.";
+  if (!platformData) {
+    status.textContent = "The stored waveforms could not load.";
     [playButton, pauseButton, replayButton, speed, pattern].forEach(control => { control.disabled = true; });
     return;
   }
 
   const styles = getComputedStyle(document.documentElement);
-  const cssColour = name => styles.getPropertyValue(name).trim();
-  const colours = {
-    input: cssColour("--input"),
-    target: cssColour("--target"),
-    tm: cssColour("--tm"),
-    exp2: cssColour("--exp2"),
-    fan: cssColour("--fan"),
-    bohao: cssColour("--bohao"),
-    grid: cssColour("--line"),
-    text: cssColour("--muted"),
-    ink: cssColour("--ink"),
-    cursor: cssColour("--cursor"),
-    paper: cssColour("--paper"),
-    background: cssColour("--background"),
-    inputSoft: "oklch(0.55 0.14 58 / 0.22)"
-  };
 
   const patterns = platformData.protocols;
+  Object.values(patterns).forEach(decodeProtocol);
+  const loads = {};
   const requestedProtocol = new URLSearchParams(location.search).get('protocol');
-  if (patterns[requestedProtocol] && [...pattern.options].some(option => option.value === requestedProtocol)) {
+  if ([...pattern.options].some(option => option.value === requestedProtocol)) {
     pattern.value = requestedProtocol;
   }
+  let shownPattern = patterns[pattern.value] ? pattern.value : pattern.options[0].value;
   const requestedModel = new URLSearchParams(location.search).get('model');
   if ([...modelChoice.options].some(option => option.value === requestedModel)) {
     modelChoice.value = requestedModel;
@@ -379,13 +293,13 @@
   const normalizedTraces = new WeakMap();
 
   const laneDefinitions = [
-    { key: "input", title: "Input voltage", note: "stored Version 2 input", colour: colours.input },
-    { key: "target", title: "Synaptic conductance target", note: "synthetic conductance target", colour: colours.target },
-    { key: "tm", title: "Tsodyks–Markram · software", note: "history-dependent reference model", colour: colours.tm },
-    { key: "exp2", title: "Exp2Syn · software", note: "double-exponential software model", colour: colours.exp2 },
-    { key: "fan", title: "Fan memristor model", note: "registered 1.15 ms delay", colour: colours.fan },
-    { key: "bohao", title: "Bohao memristor model", note: "V2-calibrated + 0.50 ms delay", colour: colours.bohao }
-  ];
+    { key: "input", title: "Input voltage" },
+    { key: "target", title: "Synaptic conductance target" },
+    { key: "tm", title: "Tsodyks–Markram · software" },
+    { key: "exp2", title: "Exp2Syn · software" },
+    { key: "fan", title: "Fan memristor model" },
+    { key: "bohao", title: "Bohao memristor model" }
+  ].map(lane => ({ ...lane, colour: styles.getPropertyValue(`--${lane.key}`).trim() }));
 
   const initialProgress = 0.34;
   const maximumViewMs = 220;
@@ -396,12 +310,11 @@
   let pausedAt = 0;
   let animationFrame = 0;
   let resizeFrame = 0;
-  let lastStatusBucket = -1;
   let previousSpeed = Number(speed.value);
   const baseDuration = 6500;
 
   function selectedPattern() {
-    return patterns[pattern.value];
+    return patterns[pattern.value] || patterns[shownPattern];
   }
 
   function initialFraction() {
@@ -417,13 +330,27 @@
   }
 
   function resizeCanvas() {
-    const rect = canvas.getBoundingClientRect();
-    const ratio = Math.max(1, window.devicePixelRatio || 1);
-    canvas.width = Math.round(rect.width * ratio);
-    canvas.height = Math.round(rect.height * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (running) playButton.textContent = paused ? "Resume" : "Pause";
     draw(progress);
+  }
+
+  function decodeProtocol(protocol) {
+    for (const [key, lane] of Object.entries(protocol)) {
+      if (!lane?.steps) continue;
+      const sums = [0, 0, 0];
+      protocol[key] = lane.steps.map(step => sums.reduce((total, _, i) => sums[i] += total, step) / lane.scale);
+      for (const i of lane.negative_zeros) protocol[key][i] = -0;
+    }
+    return protocol;
+  }
+
+  function loadPattern(key) {
+    return loads[key] ||= fetch(`model_output_comparison_${key}.json?v=20261226-compact`)
+      .then(response => response.ok ? response.json() : Promise.reject(new Error(response.statusText)))
+      .then(data => { patterns[key] = decodeProtocol(data); }, error => { delete loads[key]; throw error; });
+  }
+
+  function preloadPatterns() {
+    for (const option of pattern.options) if (!patterns[option.value]) loadPattern(option.value).catch(() => {});
   }
 
   function normalizedTrace(values) {
@@ -465,7 +392,7 @@
     return Math.max(0, Math.min(1, (clock - startTime) / duration()));
   }
 
-  function updateStatus(force = false) {
+  function updateStatus() {
     const time=Math.round(selectedTime(selectedPattern(), progress));
     const text=`The graphs show each response at ${time} ms.`;
     if(status.textContent!==text)status.textContent=text;
@@ -479,7 +406,7 @@
     pauseButton.textContent = "Pause";
     playButton.textContent = "Play";
     draw(progress);
-    updateStatus(true);
+    updateStatus();
   }
 
   function animate(now) {
@@ -496,35 +423,24 @@
 
   function start(reset = false) {
     cancelAnimationFrame(animationFrame);
-    if (reset || progress >= 1) progress = 0;
+    if (reset) progress = 0;
     if (reducedMotion.matches) {
       finish();
-
       return;
     }
     running = true;
     paused = false;
     startTime = performance.now() - progress * duration();
-    lastStatusBucket = -1;
     pauseButton.disabled = false;
     pauseButton.textContent = "Pause";
     playButton.textContent = "Pause";
-    updateStatus(true);
+    updateStatus();
     animationFrame = requestAnimationFrame(animate);
   }
 
   playButton.addEventListener("click", () => {
-    if (running && !paused) {
+    if (running) {
       pauseButton.click();
-      return;
-    }
-    if (paused) {
-      const pausedDuration = performance.now() - pausedAt;
-      startTime += pausedDuration;
-      paused = false;
-      pauseButton.textContent = "Pause";
-      playButton.textContent = "Pause";
-      animationFrame = requestAnimationFrame(animate);
       return;
     }
     start(progress >= 1);
@@ -533,8 +449,7 @@
   pauseButton.addEventListener("click", () => {
     if (!running) return;
     if (paused) {
-      const pausedDuration = performance.now() - pausedAt;
-      startTime += pausedDuration;
+      startTime += performance.now() - pausedAt;
       paused = false;
       pauseButton.textContent = "Pause";
       playButton.textContent = "Pause";
@@ -545,7 +460,7 @@
       cancelAnimationFrame(animationFrame);
       pauseButton.textContent = "Resume";
       playButton.textContent = "Resume";
-      updateStatus(true);
+      updateStatus();
     }
   });
 
@@ -556,22 +471,43 @@
     const priorDuration = duration(previousSpeed);
     if (running) progress = Math.max(0, Math.min(1, (clock - startTime) / priorDuration));
     previousSpeed = Number(speed.value);
-    speedOut.value = `${Number(speed.value).toFixed(2).replace(/\.00$/, "").replace(/0$/, "")}×`;
+    speedOut.value = `${Number(speed.value)}×`;
     if (running) startTime = clock - progress * duration();
   });
 
-  pattern.addEventListener("change", () => {
+  function choosePattern(show = showPattern) {
+    const key = pattern.value;
     cancelAnimationFrame(animationFrame);
-    progress = initialFraction();
     running = false;
     paused = false;
     pauseButton.disabled = true;
     pauseButton.textContent = "Pause";
     playButton.textContent = "Play";
-    lastStatusBucket = -1;
+    playButton.disabled = replayButton.disabled = !patterns[key];
+    if (!patterns[key]) {
+      status.textContent = 'Loading the spike pattern.';
+      loadPattern(key).then(() => { if (pattern.value === key) choosePattern(show); }, () => {
+        if (pattern.value !== key) return;
+        pattern.value = shownPattern;
+        pattern.dispatchEvent(new Event("change"));
+        status.textContent = 'The spike pattern could not load. Check the connection and choose it again.';
+      });
+      return;
+    }
+    shownPattern = key;
+    canvas.style.visibility = "";
+    show();
+  }
+
+  function showPattern() {
+    progress = initialFraction();
     draw(progress);
     status.textContent = 'The graphs show the selected input.';
-  });
+  }
+
+  pattern.addEventListener("change", () => choosePattern());
+  pattern.parentElement.addEventListener("pointerdown", preloadPatterns);
+  pattern.parentElement.addEventListener("focusin", preloadPatterns);
 
   function updateModelChoice() {
     document.body.dataset.compareAll = String(modelChoice.value === 'all');
@@ -587,20 +523,34 @@
     resizeFrame = requestAnimationFrame(resizeCanvas);
   });
 
-  reducedMotion.addEventListener?.("change", event => {
+  reducedMotion.addEventListener("change", event => {
     if (event.matches) finish();
   });
 
-  document.addEventListener('demo:preview', () => { progress=.68; draw(progress); updateStatus(true); });
-  updateModelChoice();
-  if (reducedMotion.matches) {
-    progress = 1;
-    draw(progress);
-    updateStatus(true);
+  let previewed = false;
+  function showPreview() { previewed = true; progress=.68; draw(progress); updateStatus(); }
+  document.addEventListener('demo:preview', showPreview);
+  function showInitialView() {
+    progress = initialFraction();
+    updateModelChoice();
+    if (reducedMotion.matches) {
+      progress = 1;
+      draw(progress);
+      updateStatus();
+    }
+  }
+  showInitialView();
+  if (!patterns[pattern.value]) {
+    canvas.style.visibility = "hidden";
+    choosePattern(() => {
+      status.textContent = 'Press Play to begin.';
+      showInitialView();
+      if (previewed) showPreview();
+    });
   }
 })();
 </script>
-<script src="../mobile-demo.js?v=20260910-landscape4"></script>
+<script src="../mobile-demo.js?v=20261225-tidy"></script>
 <script type="module" src="/js/analytics/tracker.js"></script>
 </body>
 </html>
