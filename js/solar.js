@@ -63,6 +63,10 @@
   ];
   const IDX = Object.fromEntries(EL.map((p, i) => [p.name.toLowerCase(), i]));
 
+  ["load", "loadFlares", "loadCustomSun", "loadPedro"].forEach(name => {
+    const load = OrrerySurfaces.prototype[name];
+    OrrerySurfaces.prototype[name] = function (...args) { return load.apply(this, args).finally(wake); };
+  });
   const surfaces = new OrrerySurfaces();
 
   let ringPixels = null;
@@ -184,12 +188,12 @@
      makes ITS body fill the frame, so neighbours keep true relative scale;
      the farthest camera distance frames the complete system */
   const SUNPX = 44;                          /* √(real radius) scale, like the planets */
+  const fracOf = body => narrow ? (IDX[body] === undefined ? 0.20 : 0.27) : framing[body]?.frac ?? Math.min(0.30, 0.20 * cw / Math.min(cw, ch));
   /** @param {string} body */
   const distOf = body => {
     if (body === "system") return mapR(31.6) * Math.hypot(1, FL / (0.40 * Math.min(cw, ch)));
-    const frac = narrow ? (IDX[body] === undefined ? 0.20 : 0.27) : framing[body]?.frac ?? Math.min(0.30, 0.20 * cw / Math.min(cw, ch));
     const px = body === "sun" ? SUNPX : EL[IDX[body]].px;
-    return px * FL / (frac * Math.min(cw, ch)) * (body === "saturn" ? 1.75 : 1);
+    return px * FL / (fracOf(body) * Math.min(cw, ch)) * (body === "saturn" ? 1.75 : 1);
   };
   /** @type {Record<string, number>} */
   const SEMI = { sun: 0, mercury: 0.39, venus: 0.72, earth: 1.0, mars: 1.52,
@@ -468,6 +472,7 @@
     canvas.height = ch * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     FL = 3 * Math.min(cw, ch);
+    surfaces.sunFraction = fracOf("sun");
     recalcCenters();
     if (share !== null) window.scrollTo({ top: bounds[k] + share * chapterHeight(k) - ch / 2, behavior: "instant" });
     lastFrame = "";
@@ -820,11 +825,20 @@
   /* ---------- loop ---------- */
   let cSm = 0;
   let prev = performance.now();
+  let asleep = false;
+  function wake() {
+    if (!asleep) return;
+    asleep = false;
+    requestAnimationFrame(now => {
+      prev = now - 1000 / 60;
+      tick(now);
+    });
+  }
   let renderTime = 0, qualityFrames = 0;
   let qualityState = "";
   let lastFrame = "";
   let stillFrames = 0, movingScale = 0;
-  const frameKey = c => [c, yaw, elev, dCam, cw, ch, cam.ax, cam.ay, surfaces.ready, surfaces.renderScale, surfaces.revision, surfaces.clock >= surfaces.detailAfter, !!surfaces.flares, !!surfaces.customSun, !!surfaces.pedro, backdrop.complete, !!ringPixels, hover, simMs].join();
+  const frameKey = c => [c, yaw, elev, dCam, cw, ch, cam.ax, cam.ay, surfaces.ready, surfaces.renderScale, surfaces.revision, surfaces.clock >= surfaces.detailAfter, !!surfaces.flares, !!surfaces.customSun, !!surfaces.pedro, backdrop.complete, !!ringPixels, hover, simMs, spinTarget, zoomOffset.toFixed(12)].join();
   const renderFrame = (T, c) => {
     const still = speed === 0 && surfaces.ready && !surfaces.detailProgram && frameKey(c) === lastFrame;
     stillFrames = still ? stillFrames + 1 : 0;
@@ -906,13 +920,18 @@
     renderFrame(T, cSm);
     const planet = Math.round(cRaw);
     surfaces.updateTextures([planet, planet + 1, planet - 1].filter(k => chapters[k]).map(k => chapters[k].body));
-    requestAnimationFrame(tick);
+    const waiting = surfaces.uploads.length || [surfaces.detailAfter, ...Object.values(surfaces.retryAfter)].some(time => time > surfaces.clock);
+    asleep = stillFrames > 0 && surfaces.renderScale === 1 && frameKey(cSm) === lastFrame && !waiting;
+    if (!asleep) requestAnimationFrame(tick);
   };
 
   resize();
   window.addEventListener("resize", resize);
-  new ResizeObserver(recalcCenters).observe(document.body);
+  new ResizeObserver(() => { recalcCenters(); wake(); }).observe(document.body);
   window.addEventListener("scroll", () => { surfaces.detailAfter = performance.now() / 1000 + 0.18; }, { passive: true });
+  ["scroll", "resize", "load", "click"].forEach(type => window.addEventListener(type, wake, { passive: true }));
+  ["pointermove", "pointerup", "pointercancel", "pointerleave", "gesturechange", "wheel"].forEach(type => canvas.addEventListener(type, wake, { passive: true }));
+  [backdrop, ringMap].forEach(image => image.addEventListener("load", wake));
   const settle = () => {
     cSm = chapterAt();
     cam = camFrom(cSm, centuries(simMs));
