@@ -705,22 +705,18 @@
   let worker = null;
   let searchId = 0;
   const searchHere = () => {
-    const id = searchId;
-    setTimeout(() => id === searchId && engineReply(search(BLACK, 500)), 30);
-  };
-  const dropWorker = () => {
     worker?.terminate();
     worker = null;
-    if (thinking) searchHere();
+    const id = searchId;
+    if (thinking) setTimeout(() => id === searchId && engineReply(search(BLACK, 500)), 30);
   };
   const startWorker = () => {
     try {
-      const w = new Worker(workerSrc);
-      w.onmessage = ({ data }) => data.id === searchId && engineReply(data);
-      w.onerror = dropWorker;
-      return w;
+      worker = new Worker(workerSrc);
+      worker.onmessage = ({ data }) => data.id === searchId && engineReply(data);
+      worker.onerror = searchHere;
     } catch {
-      return null;
+      worker = null;
     }
   };
   const engineMove = () => {
@@ -729,13 +725,13 @@
     const id = ++searchId;
     if (!worker) return searchHere();
     worker.postMessage({ id, moves: history.map(h => h.m) });
-    setTimeout(() => thinking && id === searchId && dropWorker(), 3000);
+    setTimeout(() => thinking && id === searchId && searchHere(), 3000);
   };
 
   boardEl.addEventListener("click", e => {
     const btn = /** @type {HTMLElement} */ (e.target).closest("button");
     if (!btn || thinking || gameOver || turn !== WHITE) return;
-    worker ??= startWorker();
+    if (!worker) startWorker();
     const sq = Number(btn.dataset.sq);
     setFocusSquare(sq, false);
     const chosen = targets.find(m => m.t === sq);
@@ -786,7 +782,7 @@
 
   /** @type {HTMLElement} */ (document.getElementById("chess-undo")).addEventListener("click", () => {
     if (history.length === 0) return;
-    if (thinking) { searchId++; thinking = false; }
+    thinking = false; searchId++;
     if (takeBack() === BLACK && history.length) takeBack();
     turn = WHITE; gameOver = false;
     selected = -1; targets = [];
