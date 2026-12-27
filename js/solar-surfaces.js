@@ -144,8 +144,8 @@ class OrrerySurfaces {
         return Promise.all(planets.map(name => this.want(name, 0)));
       })
       .then(() => {
-        this.upgrades = true;
-        if (!this.matteoSun) this.load("corona", "assets/planets/textures/sun-sdo.jpg");
+        this.upgrades = Boolean(this.gl);
+        if (this.gl && !this.matteoSun) this.load("corona", "assets/planets/textures/sun-sdo.jpg");
       });
   }
 
@@ -631,7 +631,6 @@ class OrrerySurfaces {
       phase = this.drawn[name].phase;
       ctx.drawImage(this.canvas, left, this.canvas.height - bottom - box.dh, box.dw, box.dh, box.x0, box.y0, box.w, box.h);
     } else {
-      if ([name, "system"].includes(this.detailBody)) this.detailRadii[name] = radius * dpr;
       phase = this.spinOf(name);
       this.canvas.width = this.canvas.height = Math.max(16, Math.min(1536, Math.ceil(radius * 2.5 * resolution)));
       this.drawSoftware(name, view, tilt, phase, light);
@@ -650,25 +649,24 @@ class OrrerySurfaces {
   }
 
   surfacePixel(name, lon, lat) {
-    const map = this.maps[name];
+    const { width, height, pixels } = this.maps[name];
     const pixel = (u, v) => {
-      const x = Math.floor(((u % 1 + 1) % 1) * map.width);
-      const y = Math.min(map.height - 1, Math.floor(v * map.height));
-      const offset = (y * map.width + x) * 4;
-      return [0, 1, 2].map(c => map.pixels[offset + c] / 255);
+      const offset = (Math.min(height - 1, Math.floor(v * height)) * width + Math.floor(((u % 1 + 1) % 1) * width)) * 4;
+      return [pixels[offset] / 255, pixels[offset + 1] / 255, pixels[offset + 2] / 255];
     };
     const colour = pixel(lon / (Math.PI * 2) + 0.5, 0.5 - lat / Math.PI);
     if (name !== "sun" || !this.matteoSun) return colour;
     const z = Math.sin(lat);
-    const cap = pixel(Math.atan2(z, Math.cos(lat) * Math.cos(lon)) / (Math.PI * 2) + 0.5, 0.5 + Math.asin(Math.cos(lat) * Math.sin(lon)) / Math.PI);
     const t = Math.max(0, Math.min(1, (Math.abs(z) - 0.8) / 0.14));
+    if (!t) return colour;
+    const cap = pixel(Math.atan2(z, Math.cos(lat) * Math.cos(lon)) / (Math.PI * 2) + 0.5, 0.5 + Math.asin(Math.cos(lat) * Math.sin(lon)) / Math.PI);
     const weight = t * t * (3 - 2 * t);
     return colour.map((value, c) => value * (1 - weight) + cap[c] * weight);
   }
 
   static photospherePixel(intensity, mu) {
     const heat = (0.76 + 0.44 * intensity) * (0.4 + 0.6 * mu ** 0.8);
-    return [[1.4, 1.6], [0.45, 2.6], [0.1, 3.6]].map(([gain, power]) => 1 - Math.exp(-2.1 * gain * heat ** power));
+    return [1 - Math.exp(-2.1 * 1.4 * heat ** 1.6), 1 - Math.exp(-2.1 * 0.45 * heat ** 2.6), 1 - Math.exp(-2.1 * 0.1 * heat ** 3.6)];
   }
 
   drawSoftware(name, view, tilt, phase, light) {
@@ -678,7 +676,8 @@ class OrrerySurfaces {
     const image = ctx.createImageData(size, size);
     const toLinear = value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     const toDisplay = value => value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
-    const sunlight = light.map(v => v / Math.hypot(...light));
+    const sunlight = light.map(v => v / Math.hypot(...light)), shadow = [0.3, 0.32, 0.36];
+    const [cosTilt, sinTilt] = [Math.cos(tilt), Math.sin(tilt)];
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const nx = ((x + 0.5) / size * 2 - 1) * 1.25;
@@ -689,19 +688,24 @@ class OrrerySurfaces {
         const wx = view[0] * nx + view[3] * ny + view[6] * nz;
         const wy = view[1] * nx + view[4] * ny + view[7] * nz;
         const wz = view[2] * nx + view[5] * ny + view[8] * nz;
-        const lon = Math.atan2(wy * Math.cos(tilt) - wz * Math.sin(tilt), wx) + phase;
-        const lat = Math.asin(wy * Math.sin(tilt) + wz * Math.cos(tilt));
+        const lon = Math.atan2(wy * cosTilt - wz * sinTilt, wx) + phase;
+        const lat = Math.asin(wy * sinTilt + wz * cosTilt);
         const colour = this.surfacePixel(name, lon, lat);
         const target = (y * size + x) * 4;
-        const intensity = [0.2126, 0.7152, 0.0722].reduce((sum, weight, c) => sum + weight * toLinear(colour[c]), 0);
         let pixel;
-        if (name === "sun" && this.matteoSun && this.photosphere) pixel = OrrerySurfaces.photospherePixel(intensity, nz).map(toDisplay);
-        else if (name === "sun" && this.matteoSun) pixel = colour.map((value, c) => toDisplay((this.sunPreserveColour ? toLinear(value) : intensity) * 0.82 * (0.96 + 0.04 * nz) * this.sunColour[c]));
-        else if (name === "sun") pixel = colour.map(value => value * (0.96 + 0.04 * nz));
+        if (name === "sun" && this.matteoSun) {
+          const linear = [toLinear(colour[0]), toLinear(colour[1]), toLinear(colour[2])];
+          const intensity = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+          if (this.photosphere) {
+            const [r, g, b] = OrrerySurfaces.photospherePixel(intensity, nz);
+            pixel = [toDisplay(r), toDisplay(g), toDisplay(b)];
+          } else pixel = linear.map((value, c) => toDisplay((this.sunPreserveColour ? value : intensity) * 0.82 * (0.96 + 0.04 * nz) * this.sunColour[c]));
+        } else if (name === "sun") pixel = colour.map(value => value * (0.96 + 0.04 * nz));
         else {
           const day = Math.max(0, sunlight[0] * nx + sunlight[1] * ny + sunlight[2] * nz);
           const grey = 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2];
-          pixel = colour.map((value, c) => value * day + (grey + (value - grey) * 0.85) * [0.3, 0.32, 0.36][c] * (1 - day));
+          const tint = c => colour[c] * day + (grey + (colour[c] - grey) * 0.85) * shadow[c] * (1 - day);
+          pixel = [tint(0), tint(1), tint(2)];
         }
         for (let c = 0; c < 3; c++) image.data[target + c] = 255 * pixel[c];
         image.data[target + 3] = Math.min(255, (1 - r2) * size * 255);
